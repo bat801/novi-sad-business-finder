@@ -1,0 +1,138 @@
+name: novi-sad-business-finder
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://novi_sad:novi_sad_dev_password@db:5432/novi_sad_business}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  CELERY_EAGER: ${CELERY_EAGER:-false}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+  TARGET_CITY: ${TARGET_CITY:-Novi Sad}
+  TARGET_COUNTRY_CODE: ${TARGET_COUNTRY_CODE:-RS}
+  CITY_CENTER_LAT: ${CITY_CENTER_LAT:-45.2671}
+  CITY_CENTER_LON: ${CITY_CENTER_LON:-19.8335}
+  CITY_BBOX_LAT_MIN: ${CITY_BBOX_LAT_MIN:-45.195}
+  CITY_BBOX_LON_MIN: ${CITY_BBOX_LON_MIN:-19.70}
+  CITY_BBOX_LAT_MAX: ${CITY_BBOX_LAT_MAX:-45.335}
+  CITY_BBOX_LON_MAX: ${CITY_BBOX_LON_MAX:-19.97}
+  HTTP_USER_AGENT: ${HTTP_USER_AGENT:-novi-sad-business-finder/0.1 (local B2B research tool)}
+  OVERPASS_ENDPOINTS: ${OVERPASS_ENDPOINTS:-https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter}
+  OVERPASS_TIMEOUT_SECONDS: ${OVERPASS_TIMEOUT_SECONDS:-90}
+  OVERPASS_MAX_RETRIES: ${OVERPASS_MAX_RETRIES:-2}
+  OVERPASS_RETRY_BACKOFF_SECONDS: ${OVERPASS_RETRY_BACKOFF_SECONDS:-3}
+  GEOCODER_PROVIDER: ${GEOCODER_PROVIDER:-nominatim}
+  NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-https://nominatim.openstreetmap.org}
+  GEOCODER_RATE_LIMIT_SECONDS: ${GEOCODER_RATE_LIMIT_SECONDS:-1.1}
+  GEOCODER_TIMEOUT_SECONDS: ${GEOCODER_TIMEOUT_SECONDS:-20}
+  CRAWLER_TIMEOUT_SECONDS: ${CRAWLER_TIMEOUT_SECONDS:-12}
+  CRAWLER_MAX_BYTES: ${CRAWLER_MAX_BYTES:-1500000}
+  CRAWLER_MAX_PAGES_PER_DOMAIN: ${CRAWLER_MAX_PAGES_PER_DOMAIN:-6}
+  CRAWLER_MAX_DEPTH: ${CRAWLER_MAX_DEPTH:-2}
+  CRAWLER_MAX_REDIRECTS: ${CRAWLER_MAX_REDIRECTS:-4}
+  CRAWLER_PER_DOMAIN_DELAY_SECONDS: ${CRAWLER_PER_DOMAIN_DELAY_SECONDS:-1.0}
+  CRAWLER_RESPECT_ROBOTS_TXT: ${CRAWLER_RESPECT_ROBOTS_TXT:-true}
+  CRAWLER_ENABLE_PLAYWRIGHT: ${CRAWLER_ENABLE_PLAYWRIGHT:-false}
+  CRAWLER_PLAYWRIGHT_TIMEOUT_MS: ${CRAWLER_PLAYWRIGHT_TIMEOUT_MS:-15000}
+  DISCOVERY_DEFAULT_ENRICH_WEBSITES: ${DISCOVERY_DEFAULT_ENRICH_WEBSITES:-true}
+  ENABLE_FIXTURE_SOURCE: ${ENABLE_FIXTURE_SOURCE:-false}
+  FIXTURE_SOURCE_FILE: ${FIXTURE_SOURCE_FILE:-/app/fixtures/discovery_fixture.json}
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-novi_sad}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-novi_sad_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-novi_sad_business}
+    volumes:
+      - ./.local-data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - ./.local-data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      <<: *backend-env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    environment:
+      <<: *backend-env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app.celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 | grep -q pong"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-https://tiles.openfreemap.org/styles/liberty}
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  frontend-test:
+    profiles: ["test"]
+    build:
+      context: ./frontend
+      target: test
+    environment:
+      CI: "true"

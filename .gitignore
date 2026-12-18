@@ -179,3 +179,21 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# --- Project runtime data (keep everything inside the repo) ---
+.cache/
+.local-data/
+.env
+*.tsbuildinfo
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+backend/.venv/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/.mypy_cache/
+playwright-report/
+test-results/
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/
