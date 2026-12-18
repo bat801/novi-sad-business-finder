@@ -1,0 +1,1248 @@
+# PROJECT SPECIFICATION
+# Novi Sad Business Finder — B2B Lead Generation Platform
+
+## 1. ROLE AND GENERAL INSTRUCTIONS
+
+Act as a senior full-stack software engineer, software architect, data engineer, and product developer.
+
+Your task is to design and develop a production-oriented B2B lead generation platform called **Novi Sad Business Finder**.
+
+This is a real software project intended for practical everyday business use, not a coding demonstration or a static UI prototype.
+
+You are responsible for:
+- Designing the application architecture.
+- Creating the backend and frontend.
+- Designing the database.
+- Implementing business discovery and data collection.
+- Implementing contact extraction and data validation.
+- Developing the interactive map.
+- Implementing search, filtering, and CSV/Excel export.
+- Writing tests and documentation.
+- Making the application runnable locally and deployable.
+
+You have some freedom to improve the architecture when necessary, but preserve the requirements and overall purpose described below.
+
+### Important development rules
+
+1. First inspect the existing repository and development environment.
+2. If the repository is empty, initialize the project using the architecture specified below.
+3. If existing code is present, inspect it before making destructive changes.
+4. Do not create a frontend-only mockup.
+5. Do not use fabricated companies or fictional contact information.
+6. Do not pretend that external data has been collected when it has not.
+7. Do not silently ignore errors from external data sources.
+8. Do not implement fake functionality merely to make the interface look complete.
+9. Build the project incrementally, ensuring that each major component works before moving to the next.
+10. Keep the application maintainable, modular, and ready for future expansion.
+
+If an external API requires credentials, implement a configuration mechanism using environment variables and document the setup process. Never hardcode API keys or secrets.
+
+---
+
+# 2. PRODUCT OVERVIEW
+
+Novi Sad Business Finder is a desktop-oriented B2B business discovery and lead management platform.
+
+Its purpose is to automatically discover real companies operating in Novi Sad, Serbia, collect their publicly available business information, organize that information into a structured database, display company locations on an interactive map, and allow users to export the collected data.
+
+The platform should significantly reduce the manual work involved in researching potential B2B clients.
+
+The application must focus on two business categories.
+
+### Category A — IT Companies
+
+Include:
+- Software development companies.
+- IT outsourcing companies.
+- Software engineering firms.
+- Web development agencies.
+- Mobile application developers.
+- Technology consulting companies.
+- Cybersecurity companies.
+- Cloud and infrastructure service providers.
+- SaaS companies.
+- Managed IT service providers.
+- Other relevant technology businesses.
+
+### Category B — Transportation & Logistics
+
+Include:
+- Freight forwarding companies.
+- Road transportation companies.
+- Logistics providers.
+- Cargo transportation companies.
+- Courier and delivery companies.
+- Warehousing businesses.
+- Distribution companies.
+- Supply chain service providers.
+- Moving and relocation companies, where relevant.
+- Other transportation and logistics businesses.
+
+The application must allow these categories to be expanded in the future.
+
+### Geographic scope
+
+The initial target area is the entire city of Novi Sad, Serbia.
+
+Include relevant urban areas and settlements associated with the Novi Sad urban area, such as:
+
+- Stari Grad
+- Liman
+- Grbavica
+- Detelinara
+- Novo Naselje
+- Podbara
+- Petrovaradin
+- Telep
+- Adice
+- Sremska Kamenica
+- Other relevant neighborhoods and areas.
+
+Do not restrict discovery to the city center.
+
+The geographic coverage should be configurable so that additional Serbian cities can be added in the future.
+
+---
+
+# 3. TECHNOLOGY STACK
+
+Use the following stack unless there is a strong technical reason to change a particular component.
+
+## Backend
+
+- Python 3.12+
+- FastAPI
+- Pydantic
+- SQLAlchemy 2.x
+- Alembic for database migrations
+
+## Frontend
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- shadcn/ui
+- TanStack Query for API data fetching and caching
+
+## Database
+
+- PostgreSQL
+- PostGIS extension for geographic queries
+
+## Background processing
+
+- Celery
+- Redis
+
+## Data collection
+
+- httpx
+- BeautifulSoup4
+- Playwright for websites that require browser rendering
+- Pydantic for data validation
+
+## Mapping
+
+- MapLibre GL JS
+
+## Data export
+
+- Pandas
+- CSV export with UTF-8 BOM for Microsoft Excel compatibility
+- XLSX export as an additional feature
+
+## Infrastructure
+
+- Docker
+- Docker Compose
+- Environment-based configuration
+
+Use current stable and mutually compatible package versions.
+
+Avoid unnecessary dependencies.
+
+---
+
+# 4. APPLICATION ARCHITECTURE
+
+The application must have a modular architecture.
+
+Separate the following responsibilities:
+
+### Frontend
+Responsible for:
+- Dashboard.
+- Interactive map.
+- Company directory.
+- Company profiles.
+- Search and filters.
+- Discovery controls.
+- Data quality indicators.
+- CSV and Excel exports.
+
+### Backend API
+Responsible for:
+- Company management.
+- Contact management.
+- Search and filtering.
+- Data validation.
+- Discovery management.
+- Export generation.
+- Authentication when implemented.
+
+### Discovery engine
+Responsible for:
+- Searching external sources.
+- Collecting company information.
+- Normalizing records.
+- Extracting contact information.
+- Identifying duplicate companies.
+- Updating existing records.
+- Recording data provenance.
+
+### Background workers
+Responsible for:
+- Long-running discovery operations.
+- Website crawling.
+- Contact extraction.
+- Geocoding.
+- Data verification.
+- Scheduled updates.
+
+### Database
+Responsible for persistent storage of:
+- Companies.
+- Contacts.
+- Locations.
+- Sources.
+- Discovery runs.
+- Verification results.
+- Data history.
+
+Keep the discovery engine independent from the frontend. It must be possible to collect and update data even when the user interface is not open.
+
+---
+
+# 5. DATABASE DESIGN
+
+Design a normalized relational database.
+
+At minimum, implement the following entities.
+
+## Companies
+
+Suggested fields:
+
+- id
+- name
+- normalized_name
+- category
+- description
+- registration_number, if available
+- tax_number, if lawfully available and useful
+- website
+- address
+- city
+- district
+- latitude
+- longitude
+- location_accuracy
+- location_source
+- discovery_status
+- data_quality_score
+- created_at
+- updated_at
+- last_discovered_at
+- last_verified_at
+
+Use PostGIS geography or geometry types for spatial operations.
+
+Do not store approximate locations as exact office coordinates.
+
+## Contacts
+
+A company may have multiple contacts.
+
+Fields:
+
+- id
+- company_id
+- contact_type
+- value
+- normalized_value
+- is_primary
+- verification_status
+- source_id
+- collected_at
+- last_verified_at
+
+Contact types should include:
+- Email
+- Phone
+- Website
+- LinkedIn
+- Facebook
+- Instagram
+- Other
+
+Do not assume that every company has only one email or phone number.
+
+## Sources
+
+Store information about where records and contact details originated.
+
+Fields:
+
+- id
+- name
+- source_type
+- source_url
+- terms_url
+- reliability_level
+- created_at
+
+## Company Sources
+
+A company may appear in multiple sources.
+
+Store:
+- company_id
+- source_id
+- source_record_id
+- source_url
+- collected_at
+- last_seen_at
+- raw_data_reference
+
+Preserve the relationship between individual fields and their sources whenever practical.
+
+## Discovery Runs
+
+Store:
+- id
+- run_name
+- target_city
+- selected_categories
+- started_at
+- completed_at
+- status
+- discovered_count
+- new_company_count
+- updated_company_count
+- duplicate_count
+- failed_count
+- error_summary
+
+## Verification History
+
+Store:
+- company_id
+- field_name
+- old_value
+- new_value
+- verification_status
+- verification_source
+- checked_at
+
+## Districts
+
+Store:
+- id
+- name
+- city
+- geographic_boundary
+
+Use PostGIS polygons where possible.
+
+A company's district should be determined using its geographic coordinates and district boundaries, rather than unreliable address keyword matching alone.
+
+---
+
+# 6. BUSINESS DISCOVERY ENGINE
+
+This is one of the most important parts of the entire project.
+
+Build a modular source-adapter architecture.
+
+Each external source should have its own adapter implementing a common interface.
+
+For example:
+
+- OpenStreetMapAdapter
+- APRAdapter
+- BusinessDirectoryAdapter
+- CompanyWebsiteAdapter
+- Additional adapters in the future
+
+The discovery engine should be able to execute multiple adapters and merge their results.
+
+## Source 1 — OpenStreetMap
+
+Use the official Overpass API to discover relevant businesses.
+
+Search for relevant OSM tags and combinations, including:
+- office
+- company
+- commercial
+- industrial
+- logistics
+- freight
+- transport
+- warehouse
+- software
+- computer
+- IT-related business classifications
+
+Use geographic boundaries or bounding boxes covering the complete target area.
+
+Implement:
+- Configurable Overpass endpoints.
+- Request timeouts.
+- Retry logic.
+- Rate limiting.
+- Error handling.
+- Response validation.
+- Duplicate detection.
+
+Do not assume that all businesses in OpenStreetMap are relevant.
+
+Apply category classification and confidence scoring.
+
+## Source 2 — Serbian Business Registry (APR)
+
+Investigate available official public access methods and data products from the Serbian Business Registers Agency (APR).
+
+The goal is to identify registered businesses relevant to the target categories and geographical area.
+
+Prefer official APIs, downloadable datasets, or permitted public access methods.
+
+Do not bypass access restrictions or violate the source's terms.
+
+If automated access is unavailable, document the limitation and provide a workflow for importing legally obtained APR data.
+
+Where available, use registration numbers as strong identifiers for deduplication.
+
+## Source 3 — Public business directories
+
+Implement additional adapters where legitimate public access is available.
+
+Potential sources include:
+- Serbian business directories.
+- Public company listings.
+- Industry directories.
+- Public business databases.
+
+Do not assume that every source offers an API or permits automated extraction.
+
+Each adapter must clearly document:
+- What information it collects.
+- Where the information comes from.
+- Its access requirements.
+- Its limitations.
+- Applicable rate limits or terms.
+
+## Source 4 — Official company websites
+
+For each discovered company, attempt to identify its official website.
+
+When a website is available, inspect relevant public pages:
+
+- Homepage.
+- Contact.
+- About.
+- Company.
+- Impressum or equivalent business information pages.
+
+Extract publicly listed business information:
+- General email addresses.
+- Business phone numbers.
+- Official address.
+- LinkedIn company URL.
+- Facebook page.
+- Instagram profile.
+- Company description.
+
+Use a configurable crawling strategy.
+
+Implement:
+- Page limits per domain.
+- Request timeouts.
+- Rate limiting.
+- Domain-level concurrency limits.
+- Retry logic.
+- Content-type checks.
+- Maximum response size.
+- Crawl depth limits.
+- robots.txt consideration.
+- Clear source attribution.
+
+Do not crawl unrelated websites or attempt to collect personal information unrelated to the business purpose.
+
+Do not bypass CAPTCHAs, authentication, paywalls, anti-bot protections, or other access restrictions.
+
+The system must not send messages or emails to discovered contacts.
+
+It is a research and database tool, not an automated outreach platform.
+
+---
+
+# 7. CONTACT EXTRACTION AND VALIDATION
+
+Implement a dedicated contact extraction module.
+
+Extract information from public website content, structured metadata, and relevant page elements.
+
+### Email extraction
+
+- Identify email addresses in visible text.
+- Identify mailto links.
+- Normalize email addresses.
+- Remove duplicates.
+- Associate each email with its source URL.
+
+Do not automatically classify an email as verified just because it appears on a website.
+
+### Phone extraction
+
+- Extract visible phone numbers and tel links.
+- Normalize phone number formatting.
+- Preserve the original displayed value.
+- Where possible, normalize Serbian numbers to international format.
+- Associate each number with its source URL.
+
+### Website and social profiles
+
+Identify official company URLs and relevant social media pages.
+
+Avoid incorrectly associating unrelated social profiles with a company.
+
+### Verification levels
+
+Use explicit statuses:
+
+- Discovered
+- Source-confirmed
+- Partially verified
+- Verified
+- Unverified
+- Invalid
+- Needs review
+
+Define what each status means.
+
+For example, finding an email on an official company contact page may be classified as source-confirmed, but this does not prove that the mailbox is currently active.
+
+Do not use SMTP probing or intrusive techniques as a default email validation method.
+
+---
+
+# 8. COMPANY CLASSIFICATION
+
+Implement a dedicated classification service.
+
+Its job is to classify discovered companies as:
+
+- IT
+- Transportation & Logistics
+- Other
+- Uncertain
+
+Use multiple signals:
+
+- Source categories.
+- Business descriptions.
+- Company website content.
+- Relevant service descriptions.
+- Public registry information.
+- Company names as a weaker signal.
+
+Implement confidence scores.
+
+For example:
+- High confidence.
+- Medium confidence.
+- Low confidence.
+
+Companies with uncertain classifications should be flagged for manual review.
+
+Do not force every discovered business into one of the two target categories.
+
+Allow the user to correct a company's category manually.
+
+Store the classification source and confidence.
+
+---
+
+# 9. DEDUPLICATION AND DATA MERGING
+
+Duplicate prevention is essential.
+
+The same company may appear in multiple directories, registries, or geographic databases.
+
+Implement multi-stage matching:
+
+1. Registration number, when available.
+2. Normalized official website domain.
+3. Normalized company name.
+4. Address similarity.
+5. Geographic proximity.
+6. Phone number or other supporting identifiers.
+
+Do not merge records based only on similar names.
+
+For uncertain matches, flag possible duplicates for manual review.
+
+When merging records:
+- Preserve all source references.
+- Preserve useful contact information.
+- Avoid overwriting better data with weaker data.
+- Keep an audit trail of important changes.
+
+---
+
+# 10. GEOCODING AND LOCATION MANAGEMENT
+
+Implement a geocoding service.
+
+Convert company addresses into geographic coordinates using permitted geocoding providers.
+
+The initial provider may be Nominatim, subject to its usage policy and rate limits.
+
+Make the geocoding provider configurable.
+
+Store:
+- Latitude.
+- Longitude.
+- Original address.
+- Normalized address.
+- Geocoding provider.
+- Geocoding timestamp.
+- Accuracy level.
+
+Location accuracy values should include:
+- Exact.
+- Building-level.
+- Street-level.
+- Approximate.
+- Unknown.
+
+Do not represent city-center coordinates or street-center coordinates as exact company locations.
+
+Provide a way to correct locations manually in the future.
+
+---
+
+# 11. FRONTEND — APPLICATION DESIGN
+
+Build a modern professional desktop-oriented interface.
+
+The visual direction should resemble a modern SaaS business intelligence and lead generation platform.
+
+Use:
+- Clean typography.
+- Professional neutral colors.
+- Dark navy or charcoal sidebar.
+- Subtle borders.
+- Clear information hierarchy.
+- Responsive layouts.
+- Consistent spacing.
+
+The primary interface language should be English.
+
+The application should have the following sections.
+
+## A. Dashboard
+
+Display:
+- Total companies.
+- IT companies.
+- Transportation & Logistics companies.
+- Companies with emails.
+- Companies with phone numbers.
+- Companies with websites.
+- Verified companies.
+- Companies requiring review.
+
+Show recent discovery activity.
+
+Include useful charts showing:
+- Companies by category.
+- Companies by district.
+- Contact information completeness.
+- Discovery history.
+
+All statistics must come from actual database records.
+
+Never use hardcoded demonstration statistics.
+
+## B. Interactive Map
+
+Use MapLibre GL JS.
+
+Requirements:
+- Display all relevant companies as markers.
+- Different marker styles for IT and Logistics.
+- Marker popups with company information.
+- Selecting a marker opens its company profile.
+- Selecting a company from the list focuses the map on its location.
+- Support map zoom and pan.
+- Support district filtering.
+- Support category filtering.
+- Support search.
+- Display marker counts.
+
+Implement clustering when the number of markers makes it useful.
+
+Use an appropriate tile provider and respect its usage and attribution requirements.
+
+Do not assume public OpenStreetMap tile servers are suitable for unlimited production traffic.
+
+## C. Company Directory
+
+Display a searchable and sortable table or list.
+
+Columns should include:
+- Company name.
+- Category.
+- District.
+- Email availability.
+- Phone availability.
+- Website availability.
+- Data quality.
+- Verification status.
+
+Allow sorting by:
+- Name.
+- Category.
+- District.
+- Date discovered.
+- Last updated.
+- Data quality.
+
+Support pagination or efficient server-side loading.
+
+## D. Company Details
+
+Each company should have a dedicated detail view.
+
+Display:
+- Company name.
+- Category.
+- Description.
+- Address.
+- District.
+- Map location.
+- Website.
+- Emails.
+- Phone numbers.
+- Social media.
+- Source references.
+- Verification statuses.
+- Discovery history.
+
+Allow authorized users to edit company information manually.
+
+Keep an audit trail for manual changes.
+
+## E. Search and Filters
+
+Support combined filters:
+
+- Company category.
+- District.
+- Email availability.
+- Phone availability.
+- Website availability.
+- Verification status.
+- Data quality.
+- Discovery date.
+- Companies requiring review.
+
+Search by:
+- Company name.
+- Address.
+- Email.
+- Phone.
+- Website.
+
+The directory, map, and dashboard should reflect the active filters where appropriate.
+
+## F. Discovery Center
+
+Create a dedicated interface for managing discovery operations.
+
+Allow the user to:
+- Start a new discovery run.
+- Select categories.
+- Select geographic coverage.
+- Select available data sources.
+- View active discovery tasks.
+- View progress.
+- View discovered records.
+- View errors and warnings.
+- Retry failed tasks.
+- Review newly discovered companies.
+
+Display useful progress statistics:
+- Sources processed.
+- Records discovered.
+- New companies.
+- Existing companies updated.
+- Possible duplicates.
+- Failed requests.
+
+Long-running operations must not block the application interface.
+
+Use background jobs and expose task status through the API.
+
+## G. Data Export
+
+Implement CSV export as a core feature.
+
+Allow export of:
+- All companies.
+- Currently filtered companies.
+- Selected companies.
+
+Include all relevant company and contact information.
+
+Use UTF-8 BOM for Excel compatibility.
+
+Provide an XLSX export option as well.
+
+Ensure that multiple contacts are exported in a useful and consistent format.
+
+Document the export structure.
+
+---
+
+# 12. API DESIGN
+
+Create a clean REST API.
+
+Suggested endpoints:
+
+### Companies
+- GET /api/companies
+- GET /api/companies/{id}
+- POST /api/companies
+- PATCH /api/companies/{id}
+- DELETE /api/companies/{id}
+
+### Contacts
+- GET /api/companies/{id}/contacts
+- POST /api/companies/{id}/contacts
+- PATCH /api/contacts/{id}
+- DELETE /api/contacts/{id}
+
+### Discovery
+- POST /api/discovery/runs
+- GET /api/discovery/runs
+- GET /api/discovery/runs/{id}
+- POST /api/discovery/runs/{id}/retry
+- POST /api/discovery/runs/{id}/cancel
+
+### Data quality
+- GET /api/data-quality/summary
+- GET /api/data-quality/review
+- POST /api/companies/{id}/verify
+
+### Export
+- GET /api/export/companies.csv
+- GET /api/export/companies.xlsx
+
+### Dashboard
+- GET /api/dashboard/summary
+- GET /api/dashboard/discovery-history
+
+Implement proper:
+- Pagination.
+- Filtering.
+- Sorting.
+- Validation.
+- Error responses.
+- API documentation.
+
+Use consistent response structures.
+
+---
+
+# 13. DATA QUALITY AND TRUST
+
+Data quality is more important than raw record count.
+
+Implement a transparent data quality system.
+
+A company record should be evaluated based on:
+- Valid company name.
+- Relevant category.
+- Valid website.
+- Available email.
+- Available phone.
+- Address quality.
+- Location accuracy.
+- Number and quality of sources.
+- Recency of collected information.
+
+Create a quality score, but do not present it as proof that a company or contact has been independently verified.
+
+Display missing information clearly.
+
+Preserve source URLs.
+
+Allow manual review and correction.
+
+Avoid overwriting manually verified information with weaker automatically collected information.
+
+Store collection and update timestamps.
+
+---
+
+# 14. IMPORT AND EXPORT
+
+In addition to exporting data, support importing existing company lists from CSV and JSON.
+
+Import requirements:
+- Column mapping.
+- Validation.
+- Duplicate detection.
+- Preview before import.
+- Import error report.
+- Clear handling of missing fields.
+
+Support the previously used basic CSV structure where possible:
+
+name, category, address, lat, lng, website, email, phone, linkedin, facebook, description, sourceUrl
+
+Make import operations safe and repeatable.
+
+---
+
+# 15. SECURITY AND PRIVACY
+
+Implement appropriate security practices.
+
+Requirements:
+- Store secrets only in environment variables.
+- Validate and sanitize external input.
+- Protect API endpoints.
+- Use parameterized database operations.
+- Apply reasonable request limits.
+- Restrict administrative operations.
+- Avoid exposing internal errors or secrets.
+- Configure CORS explicitly.
+- Protect against server-side request forgery when crawling user-provided URLs.
+- Restrict website crawling to safe public HTTP/HTTPS destinations.
+- Prevent access to localhost, private networks, cloud metadata endpoints, and other internal resources through the crawler.
+- Avoid collecting unnecessary personal information.
+
+The initial application may run locally for one user.
+
+However, design it so that authentication and multiple users can be introduced later.
+
+Comply with applicable Serbian and European privacy requirements where relevant.
+
+Publicly accessible business contact information must not automatically be treated as consent for unsolicited marketing.
+
+Do not implement automatic outreach.
+
+---
+
+# 16. ERROR HANDLING AND RELIABILITY
+
+External data sources may be unavailable, slow, or inconsistent.
+
+Implement:
+- Request timeouts.
+- Retry with exponential backoff.
+- Rate limiting.
+- Source-specific error handling.
+- Structured logging.
+- Failed-task tracking.
+- Background task recovery.
+- Database transactions.
+- Graceful shutdown.
+
+A failed source must not cause the entire discovery run to fail if other sources remain available.
+
+The user should be able to understand which sources succeeded and which failed.
+
+Never parse an unexpected HTML or XML error response as JSON without validating the response content type.
+
+Provide meaningful error messages.
+
+---
+
+# 17. TESTING
+
+Create automated tests.
+
+At minimum:
+
+### Backend tests
+- Company creation and updates.
+- Contact management.
+- Database operations.
+- Filtering and search.
+- Duplicate detection.
+- Data validation.
+- CSV export.
+- Import validation.
+- Discovery run lifecycle.
+- API error handling.
+
+### Discovery tests
+Use mocked external responses.
+
+Test:
+- OSM response parsing.
+- Website contact extraction.
+- Classification.
+- Normalization.
+- Duplicate matching.
+- Geocoding result handling.
+- Source failures.
+
+Do not make automated tests depend on live external websites.
+
+### Frontend tests
+Test:
+- Dashboard rendering.
+- Company directory.
+- Search.
+- Filters.
+- Company details.
+- Discovery status.
+- Export interactions.
+
+### End-to-end tests
+Where practical, verify the main workflow:
+1. Start application.
+2. Create a discovery run using mocked or test data sources.
+3. Process discovered companies.
+4. View them in the directory.
+5. Open company details.
+6. Filter the results.
+7. Export CSV.
+
+---
+
+# 18. LOCAL DEVELOPMENT AND DEPLOYMENT
+
+The project must be easy to run locally.
+
+Use Docker Compose for the main services.
+
+Provide:
+- Backend container.
+- Frontend container or development server.
+- PostgreSQL with PostGIS.
+- Redis.
+- Celery worker.
+
+Create:
+- Dockerfile(s).
+- docker-compose.yml.
+- .env.example.
+- Database migrations.
+- Startup instructions.
+
+The intended developer workflow should be straightforward.
+
+A developer should be able to clone the project, configure environment variables, start the services, and open the application.
+
+Include health checks where appropriate.
+
+Do not commit real credentials or secrets.
+
+Provide clear instructions for database initialization and migrations.
+
+---
+
+# 19. DOCUMENTATION
+
+Create a comprehensive README.md.
+
+Include:
+- Project overview.
+- Architecture.
+- Technology stack.
+- Requirements.
+- Installation.
+- Environment configuration.
+- Database setup.
+- Running the application.
+- Running tests.
+- Discovery engine configuration.
+- Available data sources.
+- API documentation.
+- CSV import/export.
+- Known limitations.
+- Troubleshooting.
+
+Also create documentation explaining how to add a new discovery source adapter.
+
+---
+
+# 20. DEVELOPMENT PHASES
+
+Develop the project in controlled phases.
+
+Do not attempt to implement every feature in one unstructured operation.
+
+## Phase 1 — Foundation
+
+- Initialize repository.
+- Set up backend.
+- Set up frontend.
+- Configure PostgreSQL and PostGIS.
+- Configure Redis and Celery.
+- Create database models.
+- Create initial migrations.
+- Configure Docker Compose.
+- Verify that the complete application starts.
+
+## Phase 2 — Core Company Management
+
+- Company CRUD.
+- Contact CRUD.
+- Source management.
+- Company directory.
+- Company details.
+- Search and filtering.
+- Basic CSV export.
+
+## Phase 3 — Discovery Engine
+
+- OSM adapter.
+- Source adapter interface.
+- Discovery run management.
+- Background task execution.
+- Data normalization.
+- Category classification.
+- Duplicate detection.
+- Source attribution.
+
+## Phase 4 — Website Contact Extraction
+
+- Official website identification.
+- Website crawling.
+- Contact extraction.
+- Email normalization.
+- Phone normalization.
+- Social profile extraction.
+- Source tracking.
+- Verification statuses.
+
+## Phase 5 — Geographic Features
+
+- Geocoding.
+- PostGIS queries.
+- District boundaries.
+- Interactive MapLibre map.
+- Map filters.
+- Marker clustering.
+- Company-to-map synchronization.
+
+## Phase 6 — Advanced Data Management
+
+- Multi-source merging.
+- Verification history.
+- Data quality scoring.
+- Manual review.
+- CSV and XLSX import/export.
+- Repeat discovery and record updates.
+
+## Phase 7 — Polish and Reliability
+
+- Dashboard analytics.
+- Improved UI.
+- Error handling.
+- Logging.
+- Automated tests.
+- Performance improvements.
+- Documentation.
+- Deployment readiness.
+
+After every phase:
+1. Run the relevant tests.
+2. Fix errors.
+3. Verify that existing functionality still works.
+4. Update the documentation.
+5. Summarize what has been completed and what remains.
+
+---
+
+# 21. MVP ACCEPTANCE CRITERIA
+
+The first usable version should meet the following requirements:
+
+1. The complete application starts locally using documented instructions.
+2. PostgreSQL stores companies and their contacts persistently.
+3. The user can start a discovery run.
+4. OpenStreetMap discovery works through the configured adapter.
+5. Discovery runs execute in the background.
+6. Companies are normalized and duplicate detection is applied.
+7. Each company retains its source information.
+8. The user can browse discovered companies.
+9. The user can open individual company profiles.
+10. The user can search and filter companies.
+11. Company locations appear on an interactive Novi Sad map when reliable coordinates are available.
+12. The user can export all or filtered companies to CSV.
+13. Previously discovered companies remain in the database after restarting the application.
+14. Failed external requests are visible and do not silently produce fake records.
+15. No fictional companies or fabricated contact information are presented as real data.
+
+The MVP does not need to have every possible external data source implemented immediately.
+
+It must, however, have a clean architecture that makes adding new sources straightforward.
+
+---
+
+# 22. FUTURE EXPANSION
+
+Design the application so it can eventually support:
+
+- Other cities in Serbia.
+- Other countries.
+- Additional business categories.
+- More external data providers.
+- Scheduled discovery.
+- Automatic record refresh.
+- Advanced company search.
+- Manual lead management.
+- Lead status tracking.
+- Notes and tags.
+- Custom export templates.
+- Multiple users.
+- Role-based permissions.
+- Advanced analytics.
+
+Do not overengineer these features in the first version.
+
+Make the core architecture extensible.
+
+---
+
+# 23. FINAL INSTRUCTIONS
+
+Start by inspecting the repository and presenting a concise implementation plan.
+
+Then begin development.
+
+Do not stop after generating the plan.
+
+Implement the project phase by phase.
+
+If you encounter missing API credentials or inaccessible external services, continue with the components that can be implemented and clearly document what requires configuration.
+
+Do not claim that a feature works unless it has been implemented and tested.
+
+Prioritize working functionality over decorative UI elements.
+
+Do not sacrifice data accuracy to increase the number of discovered companies.
+
+The most important outcome is a reliable, extensible B2B research platform that can progressively build a high-quality database of real IT and transportation/logistics companies operating in Novi Sad.
+
+**The central product objective is simple: discover real companies, find their publicly available business contacts, organize the information reliably, and make the resulting database easy to search, analyze, and export.**
