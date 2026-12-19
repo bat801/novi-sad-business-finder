@@ -55,6 +55,17 @@ class Settings(BaseSettings):
     overpass_timeout_seconds: float = 90.0
     overpass_max_retries: int = 2
     overpass_retry_backoff_seconds: float = 3.0
+    overpass_min_interval_seconds: float = 1.0
+    overpass_max_response_bytes: int = 25_000_000
+
+    # APR open data (official monthly snapshot of the companies register)
+    apr_enabled: bool = True
+    apr_endpoint: str = "https://openapi.apr.gov.rs/api/opendata/companies"
+    apr_timeout_seconds: float = 120.0
+    apr_max_retries: int = 2
+    apr_retry_backoff_seconds: float = 3.0
+    apr_min_interval_seconds: float = 1.0
+    apr_max_response_bytes: int = 100_000_000
 
     # Geocoder
     geocoder_provider: str = "nominatim"

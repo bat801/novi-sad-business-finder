@@ -224,3 +224,123 @@ export interface ApiErrorPayload {
     details?: unknown;
   };
 }
+
+export type DiscoveryRunStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "completed_with_errors"
+  | "failed"
+  | "cancelled";
+
+export type DiscoveryStepStatus = "pending" | "running" | "completed" | "failed" | "skipped";
+
+export interface DiscoveryRunProgress {
+  stage?: string;
+  total_sources?: number;
+  completed_sources?: number;
+  failed_sources?: number;
+  processed_sources?: number;
+  processed_records?: number;
+  current_source?: string | null;
+  warnings?: string[];
+  errors?: string[];
+  message?: string;
+}
+
+/** Metadata for a registered discovery adapter returned by GET /api/discovery/sources. */
+export interface DiscoverySourceRead {
+  adapter_id: string;
+  source_name: string;
+  display_name: string;
+  source_type: string;
+  description: string;
+  what_collected: string;
+  origin: string;
+  access_requirements: string;
+  limitations: string;
+  rate_limits: string;
+  source_url: string | null;
+  terms_url: string | null;
+  is_available: boolean;
+  availability_note: string | null;
+}
+
+export interface DiscoveryStepRead {
+  id: number;
+  source_name: string;
+  adapter_id: string | null;
+  display_name: string | null;
+  status: DiscoveryStepStatus;
+  attempts: number;
+  started_at: string | null;
+  completed_at: string | null;
+  discovered_count: number;
+  new_count: number;
+  updated_count: number;
+  duplicate_count: number;
+  ignored_count: number;
+  failed_count: number;
+  error_message: string | null;
+}
+
+export interface DiscoveredCompanyRead {
+  company_id: number;
+  name: string;
+  category: Category;
+  category_label: string;
+  city: string;
+  website: string | null;
+  verification_status: VerificationStatus;
+  data_quality_score: number;
+  needs_review: boolean;
+  is_new: boolean;
+  enrichment_status: string | null;
+  enriched_at: string | null;
+  linked_at: string;
+}
+
+export interface DiscoveryRunSummary {
+  id: number;
+  run_name: string;
+  target_city: string;
+  selected_categories: string[];
+  selected_sources: string[];
+  options: {
+    geographic_scope?: "city" | "wider";
+    max_records_per_source?: number | null;
+    [key: string]: unknown;
+  };
+  status: DiscoveryRunStatus;
+  progress: DiscoveryRunProgress;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  discovered_count: number;
+  new_company_count: number;
+  updated_company_count: number;
+  duplicate_count: number;
+  failed_count: number;
+  ignored_count: number;
+  error_summary: string | null;
+  cancel_requested: boolean;
+  can_retry: boolean;
+  can_cancel: boolean;
+}
+
+export interface DiscoveryRunDetail extends DiscoveryRunSummary {
+  steps: DiscoveryStepRead[];
+  companies: DiscoveredCompanyRead[];
+}
+
+export interface DiscoveryRunCreatePayload {
+  run_name: string;
+  target_city?: string;
+  categories: Array<"it" | "logistics">;
+  selected_sources: string[];
+  options: {
+    geographic_scope: "city" | "wider";
+    max_records_per_source?: number;
+  };
+}

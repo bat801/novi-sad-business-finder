@@ -1,0 +1,63 @@
+{
+  "fixture": true,
+  "notice": "SYNTHETIC TEST FIXTURE. These are not real companies: names, addresses, registration numbers, phone numbers and .example websites are invented for automated tests and local demos only.",
+  "records": [
+    {
+      "name": "Fixture Softver Studio DOO (synthetic)",
+      "description": "Synthetic fixture record: a software development studio used only for automated discovery tests.",
+      "website": "https://fixture-softver.example",
+      "address": "Fixture Street 1, Novi Sad",
+      "city": "Novi Sad",
+      "registration_number": "99000001",
+      "tax_number": "990000001",
+      "latitude": 45.2551,
+      "longitude": 19.8452,
+      "location_accuracy": "approximate",
+      "source_record_id": "fixture-it-001",
+      "tags": {
+        "office": "it",
+        "name": "Fixture Softver Studio DOO (synthetic)"
+      },
+      "emails": ["office@fixture-softver.example"],
+      "phones": ["+381 21 000 1001"]
+    },
+    {
+      "name": "Fixture Logistika Transport DOO (synthetic)",
+      "description": "Synthetic fixture record: a freight transport and warehousing company used only for automated discovery tests.",
+      "website": "https://fixture-logistika.example",
+      "address": "Fixture Avenue 2, Novi Sad",
+      "city": "Novi Sad",
+      "registration_number": "99000002",
+      "tax_number": "990000002",
+      "latitude": 45.2602,
+      "longitude": 19.8503,
+      "location_accuracy": "approximate",
+      "source_record_id": "fixture-logistics-001",
+      "tags": {
+        "office": "logistics",
+        "name": "Fixture Logistika Transport DOO (synthetic)"
+      },
+      "emails": ["dispatch@fixture-logistika.example"],
+      "phones": ["+381 21 000 1002"]
+    },
+    {
+      "name": "Fixture Kargo Servis DOO (synthetic)",
+      "description": "Synthetic fixture record: a freight forwarding and courier service used only for automated discovery tests.",
+      "website": "https://fixture-kargo.example",
+      "address": "Fixture Boulevard 3, Novi Sad",
+      "city": "Novi Sad",
+      "registration_number": "99000003",
+      "tax_number": "990000003",
+      "latitude": 45.2478,
+      "longitude": 19.8366,
+      "location_accuracy": "approximate",
+      "source_record_id": "fixture-logistics-002",
+      "tags": {
+        "office": "freight_forwarding",
+        "name": "Fixture Kargo Servis DOO (synthetic)"
+      },
+      "phones": ["+381 21 000 1003"],
+      "facebook": "https://fixture-kargo.example/facebook"
+    }
+  ]
+}

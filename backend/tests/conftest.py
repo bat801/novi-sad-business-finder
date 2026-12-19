@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Generator
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
@@ -35,6 +36,25 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["ENVIRONMENT"] = "test"
 os.environ["CELERY_EAGER"] = "true"
 os.environ["ENABLE_FIXTURE_SOURCE"] = "true"
+os.environ["FIXTURE_SOURCE_FILE"] = str(
+    Path(__file__).resolve().parent.parent / "fixtures" / "discovery_fixture.json"
+)
+
+# Discovery adapters are always mocked in tests (respx); these endpoints are
+# never contacted. Zero backoff/interval keeps retry tests fast.
+os.environ["OVERPASS_ENDPOINTS"] = (
+    "https://overpass-a.test/api/interpreter,https://overpass-b.test/api/interpreter"
+)
+os.environ["OVERPASS_TIMEOUT_SECONDS"] = "5"
+os.environ["OVERPASS_MAX_RETRIES"] = "2"
+os.environ["OVERPASS_RETRY_BACKOFF_SECONDS"] = "0"
+os.environ["OVERPASS_MIN_INTERVAL_SECONDS"] = "0"
+os.environ["APR_ENABLED"] = "true"
+os.environ["APR_ENDPOINT"] = "https://apr.test/api/opendata/companies"
+os.environ["APR_TIMEOUT_SECONDS"] = "5"
+os.environ["APR_MAX_RETRIES"] = "2"
+os.environ["APR_RETRY_BACKOFF_SECONDS"] = "0"
+os.environ["APR_MIN_INTERVAL_SECONDS"] = "0"
 
 
 def _ensure_test_database() -> None:

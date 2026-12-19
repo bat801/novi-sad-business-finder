@@ -23,7 +23,7 @@ from app.models.enums import (
     VerificationStatus,
 )
 from app.services.audit import mark_manual_field, record_history, utcnow
-from app.services.classification import classify
+from app.services.classification import ClassificationResult, classify
 from app.services.dedup import (
     POSSIBLE_REVIEW_THRESHOLD,
     DuplicateMatch,
@@ -410,7 +410,18 @@ def create_company(
     source_url: str | None = None,
     source_record_id: str | None = None,
     raw_data: dict[str, Any] | None = None,
+    classification: ClassificationResult | None = None,
+    mark_manual_fields: bool = True,
+    location_source: str | None = None,
 ) -> Company:
+    """Create a company with normalization, classification, dedup and provenance.
+
+    ``classification`` lets automated discovery pass a precomputed rule result
+    (for example from OSM tags or an official activity code). When
+    ``mark_manual_fields`` is false (discovery-created records), source-derived
+    fields such as website and location are not recorded as manual edits so
+    later discovery passes may fill or improve them.
+    """
     settings = get_settings()
     name = clean_text(payload.name, max_length=500)
     if not name:
@@ -435,7 +446,7 @@ def create_company(
         ]
         manual_fields.append("category")
     else:
-        result = classify(name=name, description=description)
+        result = classification or classify(name=name, description=description)
         category = result.category
         confidence = result.confidence
         classification_source = result.source
@@ -451,7 +462,8 @@ def create_company(
                 "Website must be a valid http(s) URL", details={"field": "website"}
             )
         website_domain = extract_domain(website)
-        manual_fields.append("website")
+        if mark_manual_fields:
+            manual_fields.append("website")
 
     address = clean_text(payload.address, max_length=1000)
     city = clean_text(payload.city, max_length=200) or settings.target_city
@@ -534,12 +546,15 @@ def create_company(
             if payload.location_accuracy is not None
             else LocationAccuracy.EXACT.value
         )
-        set_company_location(company, lat, lon, accuracy=accuracy, source="manual")
-        manual_fields = list(company.manual_fields or [])
-        for field_name in ("location", "location_accuracy", "location_source"):
-            if field_name not in manual_fields:
-                manual_fields.append(field_name)
-        company.manual_fields = manual_fields
+        set_company_location(
+            company, lat, lon, accuracy=accuracy, source=location_source or "manual"
+        )
+        if mark_manual_fields:
+            manual_fields = list(company.manual_fields or [])
+            for field_name in ("location", "location_accuracy", "location_source"):
+                if field_name not in manual_fields:
+                    manual_fields.append(field_name)
+            company.manual_fields = manual_fields
 
     # Contacts
     for spec in specs:

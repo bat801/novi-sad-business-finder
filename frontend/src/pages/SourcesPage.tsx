@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Database, ExternalLink, Info } from "lucide-react";
+import { Building2, Database, ExternalLink, Info, MapPin } from "lucide-react";
 import { apiFetch, getErrorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { SourceRead } from "@/types";
@@ -130,12 +130,17 @@ export function SourcesPage() {
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5">
           <li>
-            <strong>OpenStreetMap (Overpass):</strong> automated discovery adapter is planned for
-            Phase 3; it uses public Overpass endpoints and is polite about rate limits.
+            <strong>OpenStreetMap (Overpass):</strong> automated discovery is available in the
+            Discovery center through public Overpass endpoints with polite rate limits and retries.
           </li>
           <li>
-            <strong>APR registry:</strong> no automated scraping. Data from public registry exports
-            is intended to be loaded through the CSV/JSON import workflow (Phase 6).
+            <strong>APR registry:</strong> automated discovery uses the official keyless monthly
+            JSON open-data snapshot; the app never scrapes the registry website. Loading arbitrary
+            public exports is planned for the CSV/JSON import workflow (Phase 6).
+          </li>
+          <li>
+            <strong>Public business directory:</strong> placeholder adapter only; nothing is scraped
+            or contacted until a permitted directory source is configured.
           </li>
           <li>
             <strong>Official websites:</strong> website crawling and contact extraction arrive in
@@ -146,8 +151,9 @@ export function SourcesPage() {
             highest provenance; edits are tracked in verification history.
           </li>
           <li>
-            <strong>Test fixture:</strong> synthetic companies used only by automated tests, never
-            real business data.
+            <strong>Test fixture:</strong> synthetic companies used only by automated tests and
+            explicitly enabled E2E runs (<code>ENABLE_FIXTURE_SOURCE=true</code>), never real
+            business data.
           </li>
         </ul>
       </Banner>
@@ -161,10 +167,16 @@ export function SourcesPage() {
             Reliability badges describe the expected trust in a source, not that every record from
             it has been verified.
           </span>
-          <Link to="/companies" className={buttonClassName({ size: "sm", variant: "outline" })}>
-            <Building2 className="h-3.5 w-3.5" />
-            Open directory
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/discovery" className={buttonClassName({ size: "sm", variant: "outline" })}>
+              <MapPin className="h-3.5 w-3.5" />
+              Open discovery center
+            </Link>
+            <Link to="/companies" className={buttonClassName({ size: "sm", variant: "outline" })}>
+              <Building2 className="h-3.5 w-3.5" />
+              Open directory
+            </Link>
+          </div>
         </div>
       )}
     </div>

@@ -4,7 +4,9 @@ import {
   AccuracyBadge,
   CategoryBadge,
   ConfidenceBadge,
+  DiscoveryRunStatusBadge,
   DiscoveryStatusBadge,
+  DiscoveryStepStatusBadge,
   QualityBadge,
   ReliabilityBadge,
   SourceTypeBadge,
@@ -72,5 +74,23 @@ describe("StatusBadges", () => {
     expect(screen.getByText("High reliability")).toBeInTheDocument();
     expect(screen.getByText("Exact coordinates")).toBeInTheDocument();
     expect(screen.getByText("Enriched")).toBeInTheDocument();
+  });
+
+  it("renders discovery run and step status badges", () => {
+    render(
+      <div>
+        <DiscoveryRunStatusBadge status="completed_with_errors" />
+        <DiscoveryRunStatusBadge status="failed" />
+        <DiscoveryRunStatusBadge status="pending" />
+        <DiscoveryStepStatusBadge status="failed" />
+        <DiscoveryStepStatusBadge status="skipped" />
+      </div>,
+    );
+    expect(screen.getByText("Completed with errors")).toBeInTheDocument();
+    const failedBadges = screen.getAllByText("Failed");
+    expect(failedBadges).toHaveLength(2);
+    expect(failedBadges[0]).toHaveClass("bg-rose-50");
+    expect(screen.getByText("Queued")).toHaveClass("bg-slate-100");
+    expect(screen.getByText("Skipped")).toBeInTheDocument();
   });
 });

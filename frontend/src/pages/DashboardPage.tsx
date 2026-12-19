@@ -152,9 +152,9 @@ export function DashboardPage() {
             <Building2 className="h-4 w-4" />
             Open directory
           </Link>
-          <Link to="/companies" className={buttonClassName({ variant: "primary" })}>
-            <Plus className="h-4 w-4" />
-            Manage companies
+          <Link to="/discovery" className={buttonClassName({ variant: "primary" })}>
+            <Sparkles className="h-4 w-4" />
+            Start discovery
           </Link>
         </div>
       </div>
@@ -165,16 +165,21 @@ export function DashboardPage() {
           title="Your workspace is empty"
           description={
             <>
-              Add companies manually from the directory to start building your lead list. The
-              automated discovery engine (OpenStreetMap) is planned for Phase 3, and CSV/JSON import
-              for Phase 6.
+              Start a discovery run from free public sources (OpenStreetMap, APR) or add companies
+              manually from the directory. CSV/JSON import arrives in Phase 6.
             </>
           }
           action={
-            <Link to="/companies" className={buttonClassName({ variant: "primary" })}>
-              <Plus className="h-4 w-4" />
-              Add your first company
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link to="/discovery" className={buttonClassName({ variant: "primary" })}>
+                <Sparkles className="h-4 w-4" />
+                Start discovery
+              </Link>
+              <Link to="/companies" className={buttonClassName({ variant: "outline" })}>
+                <Plus className="h-4 w-4" />
+                Add a company manually
+              </Link>
+            </div>
           }
         />
       )}
@@ -337,12 +342,24 @@ export function DashboardPage() {
             <CardContent className="space-y-3">
               <p className="text-3xl font-semibold tabular-nums">{data.sources.length}</p>
               <p className="text-xs text-muted-foreground">
-                Every company keeps a link to where it came from. In Phase 2, records added through
-                the UI are attributed to <span className="font-medium text-foreground">Manual entry</span>.
+                Every company keeps a link to where it came from. Manual records are attributed to{" "}
+                <span className="font-medium text-foreground">Manual entry</span>; discovery runs
+                attribute records to OpenStreetMap, APR, permitted directories or the test fixture.
               </p>
-              <Link to="/sources" className="inline-flex text-xs font-medium text-primary hover:underline">
-                Inspect sources →
-              </Link>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  to="/discovery"
+                  className="inline-flex text-xs font-medium text-primary hover:underline"
+                >
+                  Open discovery center →
+                </Link>
+                <Link
+                  to="/sources"
+                  className="inline-flex text-xs font-medium text-primary hover:underline"
+                >
+                  Inspect sources →
+                </Link>
+              </div>
             </CardContent>
           </Card>
 

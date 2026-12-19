@@ -3,9 +3,11 @@ import {
   accuracyLabel,
   categoryLabel,
   confidenceTier,
+  discoveryRunStatusLabel,
   discoveryStatusLabel,
   qualityTier,
   reliabilityLabel,
+  runStepStatusLabel,
   sourceTypeLabel,
   verificationLabel,
 } from "@/lib/format";
@@ -186,6 +188,51 @@ export function AccuracyBadge({
   return (
     <Badge tone="slate" className={className}>
       {accuracyLabel(accuracy)}
+    </Badge>
+  );
+}
+
+const RUN_STATUS_TONES: Record<string, BadgeTone> = {
+  pending: "slate",
+  running: "sky",
+  completed: "emerald",
+  completed_with_errors: "amber",
+  failed: "rose",
+  cancelled: "slate",
+};
+
+export function DiscoveryRunStatusBadge({
+  status,
+  className,
+}: {
+  status: string | null | undefined;
+  className?: string;
+}) {
+  return (
+    <Badge tone={RUN_STATUS_TONES[status ?? ""] ?? "slate"} className={className}>
+      {discoveryRunStatusLabel(status)}
+    </Badge>
+  );
+}
+
+const STEP_STATUS_TONES: Record<string, BadgeTone> = {
+  pending: "slate",
+  running: "sky",
+  completed: "emerald",
+  failed: "rose",
+  skipped: "slate",
+};
+
+export function DiscoveryStepStatusBadge({
+  status,
+  className,
+}: {
+  status: string | null | undefined;
+  className?: string;
+}) {
+  return (
+    <Badge tone={STEP_STATUS_TONES[status ?? ""] ?? "slate"} className={className}>
+      {runStepStatusLabel(status)}
     </Badge>
   );
 }

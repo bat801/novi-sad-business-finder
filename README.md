@@ -4,7 +4,7 @@ A local, self-hosted B2B lead workspace for discovering IT and Transportation & 
 
 The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + Redis/Celery + React/Vite + MapLibre) and runs entirely in Docker Compose.
 
-> **Project status:** Phase 1 (Foundation) and Phase 2 (Core Company Management) are implemented and tested. Automated discovery (Phase 3), website contact extraction (Phase 4), map UI (Phase 5), import (Phase 6), and analytics/polish (Phase 7) are **planned and not implemented yet**. Nothing in this repository fabricates companies or contacts: the workspace starts empty and only shows records you create (or that future discovery phases actually collect).
+> **Project status:** Phase 1 (Foundation), Phase 2 (Core Company Management) and Phase 3 (Discovery Engine) are implemented and tested. Website contact extraction (Phase 4), map UI (Phase 5), import (Phase 6), and analytics/polish (Phase 7) are **planned and not implemented yet**. Nothing in this repository fabricates companies or contacts: the workspace starts empty and only shows records you create, records collected from real public sources by discovery runs, or clearly synthetic fixture records when the test-only fixture source is explicitly enabled.
 
 ---
 
@@ -14,7 +14,7 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 | --- | --- | --- |
 | 1 — Foundation | Docker Compose stack, PostgreSQL + PostGIS, Redis, Celery worker, migrations, models, FastAPI/React skeleton, health checks | Done |
 | 2 — Core Company Management | Company CRUD, contact CRUD, source catalog, company directory, company details, search/filtering/sorting/pagination, CSV and XLSX export, dedup/merge workflow | Done |
-| 3 — Discovery Engine | OpenStreetMap (Overpass) adapter, source adapter interface, discovery runs, background tasks, normalization, classification, deduplication, attribution | Planned |
+| 3 — Discovery Engine | Discovery Center UI, source adapter interface, OpenStreetMap (Overpass) adapter, APR open-data adapter, directory placeholder, test fixture source, discovery runs, Celery execution, normalization, classification, deduplication, attribution | Done |
 | 4 — Website Contact Extraction | Official website identification, robots-aware crawling, email/phone/social extraction, SSRF protection | Planned |
 | 5 — Geographic Features | Geocoding (Nominatim), PostGIS queries, district boundaries, interactive MapLibre map with clustering | Planned |
 | 6 — Advanced Data Management | Multi-source merging, CSV/JSON import, repeat discovery and record updates | Planned |
@@ -25,7 +25,9 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 - **Company directory** (`/companies`) with URL-persisted filters, search, sorting and pagination: text search, category, district, source, has email/phone/website/location, verification status, needs review, quality score range, discovery date range.
 - **Company management:** create (with automatic rule-based IT/logistics classification, contact normalization and duplicate check), edit, delete, manual verification status with audit history.
 - **Contacts:** add, edit, set primary, change verification status, delete; automatic normalization (lowercase email, E.164 Serbian phone numbers, normalized website URLs) and one primary contact per type.
-- **Duplicate review** (`/duplicates`): likely duplicates are detected on creation; the directory warns when a pair needs review; you can merge either record into the other or dismiss the pair.
+- **Duplicate review** (`/duplicates`): likely duplicates are detected on creation and during discovery; the directory warns when a pair needs review; you can merge either record into the other or dismiss the pair.
+- **Discovery Center** (`/discovery`): source catalog with availability, access requirements, limits and terms; start a discovery run for IT and/or logistics companies in Novi Sad from available free public sources (OpenStreetMap/Overpass and the official APR open-data snapshot; a permitted directory placeholder; a disabled-by-default synthetic fixture for tests); live progress polling; per-source steps and warnings/errors; retry failed sources; cancel pending or running runs; links to touched companies.
+- **Discovery pipeline:** background Celery execution with per-source failure isolation, normalization, rule/structured classification, duplicate merging or review flags, safe enrichment of existing companies without overwriting manual edits, contact normalization and full source provenance. Discovery-created companies start as `discovered` (not verified).
 - **Sources catalog** (`/sources`): 7 built-in sources with type, reliability level, description and current attribution counts.
 - **Export:** filtered or selected companies to CSV (UTF-8 BOM) and XLSX, 35 columns, capped at 50,000 rows.
 - **Dashboard** (`/`): counts by category, contact coverage, quality tiers, needs-review and pending duplicates, recently updated companies.
@@ -33,11 +35,12 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 
 ### Not implemented yet
 
-- No automated company discovery or background discovery runs (only a Celery `ping` task exists).
-- No website crawling or contact extraction.
-- No map view in the UI and no geocoding yet (coordinates can be entered manually; `GET /api/companies/map` is available as a data endpoint).
-- No CSV/JSON import.
+- No website crawling or contact extraction (Phase 4; `DISCOVERY_DEFAULT_ENRICH_WEBSITES` is defined but unused).
+- No map view in the UI and no geocoding yet (coordinates can be entered manually or come from discovery data; `GET /api/companies/map` is available as a data endpoint).
+- No CSV/JSON import (Phase 6).
 - No authentication: the app is designed for a single local user and treats API requests as a local admin. The data model and API are structured so auth/roles can be added later.
+- No scheduled/periodic discovery runs: runs are started manually from the Discovery Center or API.
+- The public business directory adapter is an unavailable placeholder; nothing is scraped.
 - No district boundaries are seeded by default (the district GeoJSON file is not shipped yet), so district assignment/filtering is inactive until `backend/app/seed_data/novi_sad_districts.geojson` is added.
 
 ---
@@ -71,7 +74,7 @@ frontend (nginx)
                    └── Redis (redis:6379)                  persistent queue data in ./.local-data/redis
                          ▲
                          │ broker
-                 worker (Celery, concurrency 2)            currently only the `ping` task
+                 worker (Celery, concurrency 2)            runs discovery jobs (`execute_discovery_run`) and `ping`
 ```
 
 Repository layout:
@@ -79,27 +82,29 @@ Repository layout:
 ```
 backend/
   app/
-    api/          FastAPI routers (v1: companies, contacts, sources, export, duplicates, health)
+    api/          FastAPI routers (v1: companies, contacts, sources, export, duplicates, discovery, health)
     core/         settings, error types, logging, SSRF URL guards (crawler placeholder)
     crawler/      reserved for Phase 4
     db/           SQLAlchemy session, idempotent seeding (7 sources, optional districts)
-    discovery/    reserved for Phase 3
+    discovery/    adapter contract/registry, OSM/Overpass, APR, directory placeholder, fixture, engine, ingestion, polite HTTP client
     models/       SQLAlchemy models and enum-like values
     schemas/      Pydantic request/response schemas
     seed_data/    optional district GeoJSON (not shipped yet)
-    services/     company/contact/duplicate/export/quality/classification/normalization/geo logic
-    workers/      Celery app and tasks
+    services/     company/contact/duplicate/export/quality/classification/normalization/geo/discovery-run logic
+    workers/      Celery app and tasks (`ping`, `execute_discovery_run`)
   alembic/        database migrations
-  tests/          pytest suite (uses a separate test database)
-  fixtures/       reserved for fixtures (empty in Phase 2)
+  tests/          pytest suite (uses a separate test database; discovery network calls are mocked)
+  fixtures/       synthetic discovery fixture (`discovery_fixture.json`)
 frontend/
   src/
     components/   layout, UI primitives, modals, badges
     hooks/        debounced value
     lib/          API client, React Query keys/invalidation, filter URL serialization, formatting
-    pages/        Dashboard, Companies, CompanyDetail, Duplicates, Sources, NotFound
+    pages/        Dashboard, Companies, CompanyDetail, Discovery, Duplicates, Sources, NotFound
 docs/
-  phase-2.md      Phase 2 feature, API, data-rule and test reference
+  phase-2.md            Phase 2 feature, API, data-rule and test reference
+  phase-3.md            Phase 3 discovery engine, API, pipeline, tests and limitations
+  discovery-adapters.md Source adapter contract and guide for adding adapters
 scripts/
   dev.cmd         Windows helper for build/run/test/maintenance
 docker-compose.yml
@@ -163,10 +168,13 @@ Key variables:
 | `CELERY_EAGER` | `false` | Run tasks inline (tests only) |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated allowed origins |
 | `TARGET_CITY`, `TARGET_COUNTRY_CODE` | `Novi Sad`, `RS` | Geographic scope; also default city and phone region |
-| `CITY_CENTER_LAT/LON`, `CITY_BBOX_*` | Novi Sad center and bounding box | Scope for planned discovery adapters |
+| `CITY_CENTER_LAT/LON`, `CITY_BBOX_*` | Novi Sad center and bounding box | Scope for discovery queries (`wider` expands the bbox by 0.15°) |
 | `HTTP_USER_AGENT` | `novi-sad-business-finder/0.1 (local B2B research tool)` | Descriptive User-Agent for external requests; replace with a contact for public deployments |
-| `OVERPASS_*`, `NOMINATIM_BASE_URL`, `GEOCODER_*` | Public endpoints, polite limits | Planned Phase 3/5 adapters (defined, not called in Phase 2) |
-| `CRAWLER_*`, `DISCOVERY_*`, `ENABLE_FIXTURE_SOURCE`, `FIXTURE_SOURCE_FILE` | Conservative defaults | Planned Phase 3/4 pipeline (defined, not active in Phase 2) |
+| `OVERPASS_ENDPOINTS`, `OVERPASS_TIMEOUT_SECONDS`, `OVERPASS_MAX_RETRIES`, `OVERPASS_RETRY_BACKOFF_SECONDS`, `OVERPASS_MIN_INTERVAL_SECONDS`, `OVERPASS_MAX_RESPONSE_BYTES` | Public Overpass endpoints and polite limits | Phase 3 OpenStreetMap adapter (endpoint rotation, retries, throttling, size guard) |
+| `APR_ENABLED`, `APR_ENDPOINT`, `APR_TIMEOUT_SECONDS`, `APR_MAX_RETRIES`, `APR_RETRY_BACKOFF_SECONDS`, `APR_MIN_INTERVAL_SECONDS`, `APR_MAX_RESPONSE_BYTES` | Official APR open-data endpoint and polite limits | Phase 3 APR monthly JSON snapshot adapter |
+| `NOMINATIM_BASE_URL`, `GEOCODER_*` | Public Nominatim endpoint, polite limits | Planned Phase 5 geocoding (defined, not called yet) |
+| `CRAWLER_*` | Conservative defaults | Planned Phase 4 website extraction (defined, not active yet) |
+| `DISCOVERY_DEFAULT_ENRICH_WEBSITES`, `ENABLE_FIXTURE_SOURCE`, `FIXTURE_SOURCE_FILE` | `true`, `false`, `/app/fixtures/discovery_fixture.json` | Phase 3/4 settings; `ENABLE_FIXTURE_SOURCE` enables the synthetic test-only fixture adapter (keep `false` in normal use) |
 | `BACKEND_PORT`, `FRONTEND_PORT` | `8000`, `3000` | Host port mapping |
 | `VITE_API_BASE_URL`, `VITE_MAP_STYLE_URL` | `/api`, OpenFreeMap Liberty style | Frontend build-time variables; map style is used from Phase 5 |
 
@@ -174,7 +182,7 @@ Notes:
 
 - **Never commit real secrets.** `.env` is local-only.
 - `MAX_PAGE_SIZE` (default `200`) and `EXPORT_MAX_ROWS` (default `50000`) exist as backend settings in `backend/app/core/config.py` but are not wired through `docker-compose.yml` or `.env.example`.
-- The backend and worker environment blocks in `docker-compose.yml` already pass the Phase 3–5 discovery/crawler variables so adapters can use them without restructuring Compose.
+- The backend and worker environment blocks in `docker-compose.yml` share the Phase 3–5 discovery/APR/crawler variables; restart both `backend` and `worker` after changing discovery settings or code.
 
 ---
 
@@ -187,7 +195,7 @@ Data is stored in `.local-data/postgres` and `.local-data/redis` inside the repo
 
 Seeding creates/updates the 7 built-in sources: OpenStreetMap, Official company website, APR - Serbian Business Registers Agency, Public business directory, Manual entry, CSV/JSON import, and Test fixture (tests/E2E only).
 
-District polygons are seeded only if `backend/app/seed_data/novi_sad_districts.geojson` exists. That file is not shipped in Phase 2, so the districts table starts empty; add the GeoJSON and re-run `scripts\dev.cmd seed` to enable district assignment and filtering.
+District polygons are seeded only if `backend/app/seed_data/novi_sad_districts.geojson` exists. That file is not shipped yet, so the districts table starts empty; add the GeoJSON and re-run `scripts\dev.cmd seed` to enable district assignment and filtering.
 
 Useful commands:
 
@@ -241,12 +249,12 @@ cd frontend
 npx vitest run
 ```
 
-Status at the end of Phase 2:
+Status at the end of Phase 3:
 
-- Backend: **79 tests passed** (the only warning is a third-party Starlette/httpx deprecation notice).
-- Frontend: **33 tests in 6 files passed** (filter serialization/export URL, formatting, badges, pagination, create-company modal, companies page).
+- Backend: **112 tests passed** (the only warning is a third-party Starlette/httpx deprecation notice).
+- Frontend: **41 tests in 7 files passed** (filter serialization/export URL, formatting, badges including discovery run/step badges, pagination, create-company modal, companies page, Discovery Center); `tsc --noEmit` and `vite build` pass.
 
-Backend coverage spans companies CRUD and validation, filters/search/sort/pagination, contacts, duplicate detection and merge/dismiss, sources/districts, CSV/XLSX export, classification, normalization, quality scoring, geo helpers, security URL guards, and health.
+Backend coverage spans companies CRUD and validation, filters/search/sort/pagination, contacts, duplicate detection and merge/dismiss, sources/districts, CSV/XLSX export, classification, normalization, quality scoring, geo helpers, security URL guards, health, and Phase 3 discovery: Overpass query/parsing, mock-based polite HTTP fetching/retries/content validation, APR filtering, fixture and directory adapters, registry metadata, run lifecycle, failure isolation/retry, cancellation, validation and queue failures. Phase 3 tests use `respx` mocks and synthetic fixtures only; no test contacts live Overpass/APR endpoints.
 
 ---
 
@@ -254,7 +262,7 @@ Backend coverage spans companies CRUD and validation, filters/search/sort/pagina
 
 - Base URL through the frontend proxy: `http://localhost:3000/api` (direct backend: `http://localhost:8000/api`).
 - Interactive docs: http://localhost:8000/docs.
-- Errors always use the shape `{"error": {"code": "...", "message": "...", "details": ...}}` with codes such as `validation_error` (422), `not_found` (404), `conflict` (409), `bad_request` (400), `source_unavailable` (503), `internal_error` (500).
+- Errors always use the shape `{"error": {"code": "...", "message": "...", "details": ...}}` with codes such as `validation_error` (422), `not_found` (404), `conflict` (409), `bad_request` (400), `source_unavailable` (503), `queue_unavailable` (503), `internal_error` (500).
 
 Main endpoint groups:
 
@@ -265,27 +273,28 @@ Main endpoint groups:
 | Contacts | `GET/POST /api/companies/{id}/contacts`, `PATCH/DELETE /api/contacts/{id}` |
 | Duplicates | `GET /api/duplicates`, `GET /api/duplicates/{id}`, `POST /api/duplicates/{id}/merge`, `POST /api/duplicates/{id}/dismiss` |
 | Sources & districts | `GET /api/sources`, `GET /api/districts` |
+| Discovery | `GET /api/discovery/sources`, `POST /api/discovery/runs`, `GET /api/discovery/runs`, `GET /api/discovery/runs/{id}`, `POST /api/discovery/runs/{id}/retry`, `POST /api/discovery/runs/{id}/cancel` |
 | Export | `GET /api/export/companies.csv`, `GET /api/export/companies.xlsx` (same filters as the directory, or `ids=...` for a selection) |
 
-See [docs/phase-2.md](docs/phase-2.md) for the full Phase 2 API reference, query parameters, business rules and export format.
+See [docs/phase-2.md](docs/phase-2.md) for the full Phase 2 API reference, query parameters, business rules and export format, and [docs/phase-3.md](docs/phase-3.md) for the discovery API, run lifecycle, ingestion rules and tests.
 
 ---
 
 ## Available data sources
 
-The Sources page and `GET /api/sources` list the seven built-in sources. Their current role:
+The Sources page and `GET /api/sources` list the seven built-in sources. The Discovery Center and `GET /api/discovery/sources` list the registered adapters with live availability and limitations.
 
-| Source | Type | Reliability | Current role (Phase 2) | Planned role |
+| Source | Type | Reliability | Current role | Next role |
 | --- | --- | --- | --- | --- |
 | Manual entry | `manual` | high | Default attribution for companies and contacts created through the UI or API | Same |
 | Official company website | `website` | high | Catalog only; counts are 0 | Phase 4 website crawling and contact extraction |
-| OpenStreetMap | `osm` | high | Catalog only | Phase 3 Overpass discovery adapter |
-| APR - Serbian Business Registers Agency | `apr` | high | Catalog only; no automated access is assumed | Phase 6 import of lawfully obtained public exports |
-| Public business directory | `directory` | medium | Catalog only | Only adapters with permitted public access |
+| OpenStreetMap | `osm` | high | Phase 3 Overpass discovery adapter (keyless public endpoints, polite pacing/retries) | Same, plus Phase 5 map integration |
+| APR - Serbian Business Registers Agency | `apr` | high | Phase 3 adapter reads the official keyless monthly open-data JSON snapshot (no scraping) and keeps active target-city companies by KD 2010 activity code | Same; Phase 4 can enrich missing website/contacts |
+| Public business directory | `directory` | medium | Phase 3 placeholder adapter: always unavailable, no scraping | Only adapters with permitted public access |
 | CSV/JSON import | `import` | medium | Catalog only | Phase 6 CSV/JSON import |
-| Test fixture (tests/E2E only) | `fixture` | low | Used only by tests; disabled in normal operation | Same |
+| Test fixture (tests/E2E only) | `fixture` | low | Synthetic fixture adapter, disabled by default (`ENABLE_FIXTURE_SOURCE=false`), used only by tests and explicitly enabled demos | Same |
 
-Only public, permitted sources should be integrated. Every company keeps a provenance link (`CompanySource`) naming the source, optional source URL, record id and raw metadata. The verification badge and history are the indicators of trust, not the source reliability badge alone.
+Only public, permitted sources are integrated. Every company keeps a provenance link (`CompanySource`) naming the source, optional source URL, record id and raw metadata. Discovery-created companies start as `discovered` (unverified), and the verification badge and history are the indicators of trust, not the source reliability badge alone.
 
 ---
 
@@ -318,16 +327,27 @@ Detailed rules are in [docs/phase-2.md](docs/phase-2.md).
 
 ---
 
-## Discovery engine configuration (planned)
+## Discovery engine (implemented)
 
-Phase 3 will add the OpenStreetMap/Overpass adapter, the source adapter interface, discovery run management and Celery background execution. The relevant environment variables and settings (`OVERPASS_*`, `NOMINATIM_*`, `GEOCODER_*`, `CRAWLER_*`, `DISCOVERY_*`, `ENABLE_FIXTURE_SOURCE`) are already defined in `.env.example`, `docker-compose.yml` and `backend/app/core/config.py`, but **no discovery code calls them yet**. The Celery worker currently registers only `app.workers.tasks.ping`.
+The Discovery Center (`/discovery`) and the `/api/discovery/*` endpoints drive the Phase 3 engine:
+
+- **Source adapters:** `openstreetmap` (public Overpass API with endpoint rotation, retries, backoff, throttling and strict JSON validation), `apr` (official keyless monthly open-data JSON snapshot filtered to active target-city companies by KD 2010 activity code), `public_directory` (transparent unavailable placeholder, no scraping) and `fixture` (synthetic test-only records, disabled unless `ENABLE_FIXTURE_SOURCE=true`).
+- **Runs:** persisted `DiscoveryRun`, `DiscoveryRunStep` and `DiscoveryRunCompany` records; a Celery task `app.workers.tasks.execute_discovery_run(run_id)` executes the run per source and per record, isolating failures and persisting progress. The worker registers both `execute_discovery_run` and `ping`.
+- **Ingestion:** normalization, rule/structured classification, duplicate auto-merge or review flags, safe non-manual enrichment, contact normalization, provenance links and run history; repeated runs update instead of duplicating.
+- **Controls:** retry only failed sources; cancel pending runs immediately or running runs cooperatively; run totals always equal the sum of step counters.
+- **Configuration:** `OVERPASS_*`, `APR_*`, `ENABLE_FIXTURE_SOURCE`, `FIXTURE_SOURCE_FILE`, `HTTP_USER_AGENT`, `TARGET_CITY`, `CELERY_EAGER` (see `.env.example`). Discovery runs need the `worker` and `redis` services running; if queue dispatch fails the API marks the run failed and returns `503 queue_unavailable`.
+
+See [docs/phase-3.md](docs/phase-3.md) for the API, pipeline and tests, and [docs/discovery-adapters.md](docs/discovery-adapters.md) for the adapter contract and how to add a new source.
 
 ---
 
 ## Known limitations
 
 - Single local user, no authentication or authorization; do not expose the stack to untrusted networks as-is.
-- Discovery, enrichment, geocoding, map UI, import and analytics are not implemented yet (see roadmap).
+- Website crawling/contact extraction (Phase 4), geocoding/map UI (Phase 5), CSV/JSON import (Phase 6) and analytics (Phase 7) are not implemented yet (see roadmap).
+- Discovery uses public best-effort sources: Overpass coverage/tags and APR monthly data can be incomplete or temporarily unavailable (for example HTTP 502), and APR has no street address, contacts or coordinates. Discovery-created companies start as `discovered` and need review or later enrichment.
+- The public business directory adapter is only a placeholder; the fixture adapter is synthetic and disabled by default.
+- Discovery runs are manual (no scheduler); retry only re-queues failed source steps of one run.
 - No district GeoJSON is shipped, so district seeding/assignment/filtering stays empty until the file is added.
 - Search is a case-insensitive substring match across several fields, not full-text ranking.
 - Deduplication is heuristic and bounded candidate matching; review merge results for important records.
@@ -346,6 +366,9 @@ Phase 3 will add the OpenStreetMap/Overpass adapter, the source adapter interfac
 | Backend container restarts after a code edit | Check `docker compose logs backend` for import or syntax errors; migrations run automatically on start unless `SKIP_MIGRATIONS=1`. |
 | Frontend changes do not appear | The frontend is compiled into the image: run `docker compose build frontend` and `docker compose up -d --no-deps --force-recreate frontend`. |
 | Tests fail to connect to the database | Backend tests need the `db` service running (`scripts\dev.cmd up` or at least `docker compose up -d db`); they create/use `novi_sad_business_test` automatically. |
+| Discovery run returns `503 queue_unavailable` or stays queued | Check that `redis` and `worker` are healthy (`scripts\dev.cmd ps`, `scripts\dev.cmd logs worker`); the worker must be running the current code after a restart. |
+| A discovery source fails (e.g. `HTTP 502`) | Public Overpass/APR endpoints can be temporarily unavailable; the run keeps other sources, shows a safe error on the step, and you can **Retry failed sources** from the Discovery Center after the source recovers. |
+| Discovery run has no contacts or address (APR) | The APR snapshot contains no address/website/contacts/coordinates; use OpenStreetMap or later Phase 4 website enrichment/manual review. |
 | Want a clean database | Run `scripts\dev.cmd reset` (asks for confirmation; deletes `.local-data\postgres` and `.local-data\redis`), then `scripts\dev.cmd up`. |
 | Windows shell quirks | Use `cmd.exe` for `scripts\dev.cmd`; in PowerShell 5.1, native tools writing to stderr can surface as red `NativeCommandError` text even when the exit code is 0. |
 
@@ -354,8 +377,9 @@ Phase 3 will add the OpenStreetMap/Overpass adapter, the source adapter interfac
 ## Documentation and roadmap
 
 - [docs/phase-2.md](docs/phase-2.md) — Phase 2 UI, API, data rules, export format, tests and limitations.
-- Phase 3 will add documentation on writing a new discovery source adapter when the adapter interface exists.
-- Roadmap: Phase 3 discovery engine → Phase 4 website contact extraction → Phase 5 geographic features and map → Phase 6 advanced data management and import → Phase 7 polish and reliability. See `project-specification.txt` for the full requirements.
+- [docs/phase-3.md](docs/phase-3.md) — Phase 3 Discovery Center, discovery API, run lifecycle, adapters, ingestion pipeline, tests and limitations.
+- [docs/discovery-adapters.md](docs/discovery-adapters.md) — discovery source adapter contract, polite HTTP client behavior and guide for adding a new adapter.
+- Roadmap: Phase 4 website contact extraction → Phase 5 geographic features and map → Phase 6 advanced data management and import → Phase 7 polish and reliability. See `project-specification.txt` for the full requirements.
 
 ## License
 
