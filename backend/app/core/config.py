@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     crawler_max_pages_per_domain: int = 6
     crawler_max_depth: int = 2
     crawler_max_redirects: int = 4
+    crawler_max_retries: int = 2
+    crawler_retry_backoff_seconds: float = 1.5
+    crawler_max_concurrency_per_domain: int = 2
     crawler_per_domain_delay_seconds: float = 1.0
     crawler_respect_robots_txt: bool = True
     crawler_enable_playwright: bool = False

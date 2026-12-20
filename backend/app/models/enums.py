@@ -93,6 +93,37 @@ class RunStepStatus(str, Enum):
     SKIPPED = "skipped"
 
 
+class EnrichmentJobStatus(str, Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+ACTIVE_ENRICHMENT_STATUSES = {
+    EnrichmentJobStatus.PENDING.value,
+    EnrichmentJobStatus.RUNNING.value,
+}
+
+
+class DiscoveryEnrichmentStatus(str, Enum):
+    SOURCE_INGESTED = "source_ingested"
+    WEBSITE_ENRICHED = "website_enriched"
+    WEBSITE_NEEDS_REVIEW = "website_needs_review"
+    WEBSITE_FAILED = "website_failed"
+    WEBSITE_SKIPPED_NO_WEBSITE = "website_skipped_no_website"
+    WEBSITE_SKIPPED_LIMIT = "website_skipped_limit"
+    WEBSITE_CANCELLED = "website_cancelled"
+
+
+DISCOVERY_ENRICHMENT_COMPLETE_STATUSES = {
+    DiscoveryEnrichmentStatus.WEBSITE_ENRICHED.value,
+    DiscoveryEnrichmentStatus.WEBSITE_NEEDS_REVIEW.value,
+    DiscoveryEnrichmentStatus.WEBSITE_SKIPPED_NO_WEBSITE.value,
+}
+
+
 class SourceType(str, Enum):
     OSM = "osm"
     APR = "apr"

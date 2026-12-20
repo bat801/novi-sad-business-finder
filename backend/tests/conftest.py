@@ -56,6 +56,16 @@ os.environ["APR_MAX_RETRIES"] = "2"
 os.environ["APR_RETRY_BACKOFF_SECONDS"] = "0"
 os.environ["APR_MIN_INTERVAL_SECONDS"] = "0"
 
+# Website enrichment is opt-in per test; crawler network access is mocked with
+# respx and public DNS resolution is monkeypatched by the tests that need it.
+os.environ["DISCOVERY_DEFAULT_ENRICH_WEBSITES"] = "false"
+os.environ["DISCOVERY_ENRICHMENT_LIMIT"] = "0"
+os.environ["CRAWLER_TIMEOUT_SECONDS"] = "3"
+os.environ["CRAWLER_MAX_RETRIES"] = "2"
+os.environ["CRAWLER_RETRY_BACKOFF_SECONDS"] = "0"
+os.environ["CRAWLER_PER_DOMAIN_DELAY_SECONDS"] = "0"
+os.environ["CRAWLER_MAX_CONCURRENCY_PER_DOMAIN"] = "2"
+
 
 def _ensure_test_database() -> None:
     admin_engine = create_engine(ADMIN_DATABASE_URL, isolation_level="AUTOCOMMIT")

@@ -226,6 +226,6 @@ class ExampleAdapter(SourceAdapter):
 ## 5. Current limitations
 
 - No new adapters beyond the four registered ones are included; `public_directory` remains unavailable until a permitted directory source is implemented.
-- No adapter performs website crawling or contact extraction yet (Phase 4); discovery only collects data already present in the source.
+- No adapter performs website crawling or contact extraction itself; discovery only collects data already present in the source. Official-website crawling/extraction is a separate Phase 4 crawler/enrichment step that runs after ingestion (see [phase-4.md](phase-4.md)).
 - Overpass and APR snapshots are public best-effort endpoints; the application handles failures and retries but cannot guarantee availability or completeness.
 - A new source that uses a brand-new seeded source name requires a database seed/migration change plus registry and UI metadata; existing seeded sources need only an adapter module and registry entry.

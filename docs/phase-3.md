@@ -4,7 +4,7 @@ Status: **implemented and tested** (backend + frontend).
 
 Scope: source adapter interface and registry, OpenStreetMap (Overpass) adapter, APR open-data adapter, transparent directory placeholder, synthetic test fixture source, discovery run management, Celery background execution, normalization, classification, deduplication, source attribution and the Discovery Center UI.
 
-Not part of Phase 3 (planned for later phases): website crawling and contact extraction (Phase 4), geocoding and map UI (Phase 5), CSV/JSON import and multi-source merge tooling (Phase 6), analytics/polish (Phase 7), authentication. The sections below describe only behavior that exists in the code today.
+Not part of Phase 3 (implemented in later phases): website crawling and contact extraction (Phase 4, see [phase-4.md](phase-4.md)), geocoding and map UI (Phase 5), CSV/JSON import and multi-source merge tooling (Phase 6), analytics/polish (Phase 7), authentication. The sections below describe the Phase 3 discovery behavior; Phase 4 adds website enrichment on top of it.
 
 ---
 
@@ -31,6 +31,7 @@ Navigation changes:
   - Sources: available adapters only. By default all available non-fixture adapters are selected; if none are available, all available adapters are selected. Fixture is selectable only when the backend reports it as available.
   - Geographic scope: Novi Sad only (`city`, default) or wider Novi Sad area (`wider`).
   - Optional max records per source (whole number 1–5000).
+  - Website enrichment checkbox (`options.enrich_websites`, default checked) added by Phase 4.
   - Target city is shown as read-only `Novi Sad` (single configured city).
   - Client-side validation messages plus server error banner; successful creation selects the new run and shows a notice.
 - **Run history:** newest first, status filter (all / queued / running / completed / completed with errors / failed / cancelled), pagination (10 runs per page) and manual refresh. Each row shows status, categories, sources, counters and failure count.
@@ -40,7 +41,7 @@ Navigation changes:
   - Progress bar and message (`processed_sources` of `total_sources`), current source, warnings and errors lists.
   - Counter badges: discovered, new, updated, duplicate flags, ignored, failed.
   - **Per-source steps table:** display name, adapter id, status badge, attempts, discovered/new/updated/duplicate/ignored/failed counters and safe error message.
-  - **Companies touched table:** link to `/companies/:id`, new/updated badge, needs-review badge, category, city, quality score, verification status and website.
+  - **Companies touched table:** link to `/companies/:id`, new/updated badge, needs-review badge, category, city, quality score, verification status, website and (Phase 4) enrichment status/error.
   - Actions: **Retry failed sources** when `can_retry` is true and **Cancel run** when `can_cancel` is true.
 
 ---
@@ -140,7 +141,7 @@ Summary fields: `id`, `run_name`, `target_city`, `selected_categories`, `selecte
 Detail adds:
 
 - `steps`: `id`, `source_name`, `adapter_id`, `display_name`, `status`, `attempts`, `started_at`, `completed_at`, `discovered_count`, `new_count`, `updated_count`, `duplicate_count`, `ignored_count`, `failed_count`, `error_message`.
-- `companies`: `company_id`, `name`, `category`, `category_label`, `city`, `website`, `verification_status`, `data_quality_score`, `needs_review`, `is_new`, `enrichment_status`, `enriched_at`, `linked_at`.
+- `companies`: `company_id`, `name`, `category`, `category_label`, `city`, `website`, `verification_status`, `data_quality_score`, `needs_review`, `is_new`, `enrichment_status`, `enrichment_error`, `enriched_at`, `linked_at`.
 
 In production the worker executes the run asynchronously; with `CELERY_EAGER=true` (tests) the run executes inside `POST /api/discovery/runs` before the response returns.
 
@@ -190,6 +191,8 @@ Ingestion (`backend/app/discovery/ingest.py`):
 
 The source fixture uses synthetic data only; no test or code path fabricates real companies or contacts.
 
+Phase 4 adds website enrichment after the source steps (see [phase-4.md](phase-4.md)): when enabled, touched companies with a website are scanned and links receive `website_enriched`, `website_needs_review`, `website_failed`, `website_skipped_no_website`, `website_skipped_limit` or `website_cancelled`; without enrichment they remain `source_ingested`.
+
 ---
 
 ## 5. Configuration
@@ -214,7 +217,7 @@ All discovery settings already exist in `.env.example`, `docker-compose.yml` (pa
 | `TARGET_CITY`, `TARGET_COUNTRY_CODE`, `CITY_BBOX_*` | `Novi Sad`, `RS`, city bbox | Validation target, country code and query area |
 | `CELERY_EAGER` | `false` | Tests run discovery inline; do not enable in normal use |
 
-`DISCOVERY_DEFAULT_ENRICH_WEBSITES` exists in configuration for Phase 4 and is not used by Phase 3 (no website crawling happens yet).
+`DISCOVERY_DEFAULT_ENRICH_WEBSITES` (default `true`) and `DISCOVERY_ENRICHMENT_LIMIT` (default `0` = unlimited) control the Phase 4 website enrichment phase after discovery ingestion; `CRAWLER_*` settings control the website crawler. See [phase-4.md](phase-4.md).
 
 ---
 
@@ -240,12 +243,12 @@ No automated test contacts a live public endpoint; live Overpass/APR behavior is
 
 ## 7. Limitations and notes
 
-- APR snapshot has no street address, website, email, phone or coordinates; such companies need Phase 4 website enrichment or manual review.
+- APR snapshot has no street address, website, email, phone or coordinates; such companies can be enriched from their official website when a website becomes available (Phase 4, [phase-4.md](phase-4.md)) or need manual review.
 - OpenStreetMap coverage, tags and contact values depend on volunteer mapping and are not independently verified; coordinates reflect the mapped feature.
 - Discovery-created companies start as `discovered` / unverified. Duplicate detection remains heuristic; review flagged candidates before trusting merged data.
 - Public Overpass mirrors and the APR endpoint can be slow or return errors (e.g. HTTP 502). Failures are isolated per source, retried with backoff, and exposed with safe messages.
 - The directory adapter is a deliberate unavailable placeholder; nothing is scraped.
 - The fixture adapter is disabled by default and contains only synthetic `.example` data.
-- No scheduling, no website crawling, no geocoding/district polygon lookup beyond existing coordinate helpers, and no automatic background retry loop exist in Phase 3.
+- No scheduling, no geocoding/district polygon lookup beyond existing coordinate helpers, and no automatic background retry loop exist in Phase 3. Website crawling/contact extraction is a separate Phase 4 phase after ingestion (see [phase-4.md](phase-4.md)).
 - Single local user, no auth; keep the stack local.
 - Frontend changes require rebuilding the frontend image; backend/worker code changes require restarting those containers.

@@ -5,6 +5,8 @@ import {
   confidenceTier,
   discoveryRunStatusLabel,
   discoveryStatusLabel,
+  enrichmentJobStatusLabel,
+  enrichmentStatusLabel,
   qualityTier,
   reliabilityLabel,
   runStepStatusLabel,
@@ -233,6 +235,52 @@ export function DiscoveryStepStatusBadge({
   return (
     <Badge tone={STEP_STATUS_TONES[status ?? ""] ?? "slate"} className={className}>
       {runStepStatusLabel(status)}
+    </Badge>
+  );
+}
+
+const ENRICHMENT_JOB_STATUS_TONES: Record<string, BadgeTone> = {
+  pending: "slate",
+  running: "sky",
+  completed: "emerald",
+  failed: "rose",
+  cancelled: "slate",
+};
+
+export function EnrichmentJobStatusBadge({
+  status,
+  className,
+}: {
+  status: string | null | undefined;
+  className?: string;
+}) {
+  return (
+    <Badge tone={ENRICHMENT_JOB_STATUS_TONES[status ?? ""] ?? "slate"} className={className}>
+      {enrichmentJobStatusLabel(status)}
+    </Badge>
+  );
+}
+
+const ENRICHMENT_STATUS_TONES: Record<string, BadgeTone> = {
+  source_ingested: "slate",
+  website_enriched: "emerald",
+  website_needs_review: "amber",
+  website_failed: "rose",
+  website_skipped_no_website: "slate",
+  website_skipped_limit: "slate",
+  website_cancelled: "slate",
+};
+
+export function EnrichmentStatusBadge({
+  status,
+  className,
+}: {
+  status: string | null | undefined;
+  className?: string;
+}) {
+  return (
+    <Badge tone={ENRICHMENT_STATUS_TONES[status ?? ""] ?? "slate"} className={className}>
+      {enrichmentStatusLabel(status)}
     </Badge>
   );
 }

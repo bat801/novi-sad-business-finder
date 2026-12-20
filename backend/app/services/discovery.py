@@ -20,6 +20,7 @@ from app.discovery.registry import registry
 from app.models import Company, DiscoveryRun, DiscoveryRunCompany, DiscoveryRunStep
 from app.models.enums import (
     ACTIVE_RUN_STATUSES,
+    DISCOVERY_ENRICHMENT_COMPLETE_STATUSES,
     DiscoveryRunStatus,
     RunStepStatus,
 )
@@ -44,7 +45,18 @@ RETRYABLE_RUN_STATUSES = {
 }
 
 
-def _initial_progress(total_sources: int, message: str) -> dict[str, Any]:
+def resolve_enrich_websites(options: dict[str, Any], settings=None) -> bool:
+    """Resolve the run-level website enrichment flag from stored options."""
+    value = options.get("enrich_websites")
+    if isinstance(value, bool):
+        return value
+    settings = settings or get_settings()
+    return bool(settings.discovery_default_enrich_websites)
+
+
+def _initial_progress(
+    total_sources: int, message: str, *, enrich_websites: bool = False
+) -> dict[str, Any]:
     return {
         "stage": "queued",
         "total_sources": total_sources,
@@ -53,6 +65,14 @@ def _initial_progress(total_sources: int, message: str) -> dict[str, Any]:
         "processed_sources": 0,
         "processed_records": 0,
         "current_source": None,
+        "enrichment_enabled": bool(enrich_websites),
+        "enrichment_total": 0,
+        "enrichment_processed": 0,
+        "enrichment_completed": 0,
+        "enrichment_needs_review": 0,
+        "enrichment_failed": 0,
+        "enrichment_skipped": 0,
+        "current_enrichment": None,
         "warnings": [],
         "errors": [],
         "message": message,
@@ -158,6 +178,7 @@ def _discovered_companies(session: Session, run_id: int) -> list[DiscoveredCompa
                 needs_review=company.needs_review,
                 is_new=link.is_new,
                 enrichment_status=link.enrichment_status,
+                enrichment_error=link.enrichment_error,
                 enriched_at=link.enriched_at,
                 linked_at=link.created_at,
             )
@@ -346,7 +367,11 @@ def create_run(session: Session, payload: DiscoveryRunCreate) -> DiscoveryRunDet
         selected_sources=[adapter.adapter_id for adapter in adapters],
         options=options,
         status=DiscoveryRunStatus.PENDING.value,
-        progress=_initial_progress(len(adapters), "Run queued; waiting for a background worker."),
+        progress=_initial_progress(
+            len(adapters),
+            "Run queued; waiting for a background worker.",
+            enrich_websites=resolve_enrich_websites(options),
+        ),
         cancel_requested=False,
     )
     session.add(run)
@@ -406,6 +431,22 @@ def retry_run(session: Session, run_id: int) -> DiscoveryRunDetail:
         step.failed_count = 0
 
     completed = sum(1 for step in steps if step.status == RunStepStatus.COMPLETED.value)
+    # Non-completed enrichment links are queued again; completed links are skipped.
+    links = list(
+        session.scalars(
+            select(DiscoveryRunCompany)
+            .where(DiscoveryRunCompany.run_id == run_id)
+            .order_by(DiscoveryRunCompany.id.asc())
+            .execution_options(populate_existing=True)
+        ).all()
+    )
+    for link in links:
+        if link.enrichment_status in DISCOVERY_ENRICHMENT_COMPLETE_STATUSES:
+            continue
+        if link.enrichment_status is None or link.enrichment_status == "source_ingested":
+            continue
+        link.enrichment_status = "source_ingested"
+        link.enrichment_error = None
     run.status = DiscoveryRunStatus.PENDING.value
     run.started_at = None
     run.completed_at = None
@@ -416,6 +457,7 @@ def retry_run(session: Session, run_id: int) -> DiscoveryRunDetail:
     progress = _initial_progress(
         len(steps),
         "Failed sources queued for retry; completed sources are kept.",
+        enrich_websites=resolve_enrich_websites(dict(run.options or {})),
     )
     progress["completed_sources"] = completed
     progress["processed_sources"] = completed

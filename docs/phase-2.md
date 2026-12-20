@@ -365,7 +365,7 @@ Seeding (`app/db/seed.py`, idempotent, runs on backend container start and via `
 | Name | `source_type` | Reliability | Notes |
 | --- | --- | --- | --- |
 | OpenStreetMap | `osm` | high | Overpass API planned Phase 3 |
-| Official company website | `website` | high | Crawling planned Phase 4; source-confirmed, not verified |
+| Official company website | `website` | high | Crawled by Phase 4 ([phase-4.md](phase-4.md)); source-confirmed, not verified |
 | APR - Serbian Business Registers Agency | `apr` | high | No assumed automated access; intended for imported public exports (Phase 6) |
 | Public business directory | `directory` | medium | Only permitted public sources |
 | Manual entry | `manual` | high | Default attribution for UI/API-created companies and contacts |
@@ -417,7 +417,7 @@ Sources and districts are reference data; there are no create/update/delete endp
 
 ## 8. Known limitations and planned work
 
-- **Not implemented yet:** automated discovery, discovery runs/background jobs, website crawling/contact extraction, geocoding, interactive map UI, CSV/JSON import, authentication/roles, dashboard analytics beyond the current counts, repeat discovery.
+- **Not implemented yet:** geocoding, interactive map UI, CSV/JSON import, authentication/roles, dashboard analytics beyond the current counts (automated discovery and website crawling/contact extraction were added later in Phase 3/4; see [phase-3.md](phase-3.md) and [phase-4.md](phase-4.md)).
 - **District seed missing:** `backend/app/seed_data/novi_sad_districts.geojson` is not shipped, so `GET /api/districts` returns `[]` and district assignment/filtering is inactive until boundaries are added.
 - **Map endpoint only:** `GET /api/companies/map` exists and is tested, but no frontend map is built yet.
 - **Search** is substring-based (ILIKE) across a fixed set of fields, not ranked full-text search.

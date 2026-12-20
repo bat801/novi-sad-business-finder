@@ -7,6 +7,8 @@ import {
   DiscoveryRunStatusBadge,
   DiscoveryStatusBadge,
   DiscoveryStepStatusBadge,
+  EnrichmentJobStatusBadge,
+  EnrichmentStatusBadge,
   QualityBadge,
   ReliabilityBadge,
   SourceTypeBadge,
@@ -92,5 +94,22 @@ describe("StatusBadges", () => {
     expect(failedBadges[0]).toHaveClass("bg-rose-50");
     expect(screen.getByText("Queued")).toHaveClass("bg-slate-100");
     expect(screen.getByText("Skipped")).toBeInTheDocument();
+  });
+
+  it("renders website enrichment job and discovery outcome badges", () => {
+    render(
+      <div>
+        <EnrichmentJobStatusBadge status="running" />
+        <EnrichmentJobStatusBadge status="failed" />
+        <EnrichmentStatusBadge status="website_enriched" />
+        <EnrichmentStatusBadge status="website_failed" />
+        <EnrichmentStatusBadge status="source_ingested" />
+      </div>,
+    );
+    expect(screen.getByText("Scanning")).toHaveClass("bg-sky-50");
+    expect(screen.getByText("Failed")).toHaveClass("bg-rose-50");
+    expect(screen.getByText("Website enriched")).toHaveClass("bg-emerald-50");
+    expect(screen.getByText("Website failed")).toHaveClass("bg-rose-50");
+    expect(screen.getByText("Source ingested")).toHaveClass("bg-slate-100");
   });
 });

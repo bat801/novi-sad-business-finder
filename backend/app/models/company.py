@@ -26,6 +26,7 @@ from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.discovery import DiscoveryRunCompany
+    from app.models.enrichment import WebsiteEnrichmentJob
     from app.models.quality import DuplicateCandidate, VerificationHistory
 
 
@@ -144,6 +145,11 @@ class Company(Base, TimestampMixin):
     )
     run_links: Mapped[list["DiscoveryRunCompany"]] = relationship(
         back_populates="company", cascade="all, delete-orphan"
+    )
+    enrichment_jobs: Mapped[list["WebsiteEnrichmentJob"]] = relationship(
+        back_populates="company",
+        cascade="all, delete-orphan",
+        order_by="WebsiteEnrichmentJob.id",
     )
     duplicate_candidates_as_company: Mapped[list["DuplicateCandidate"]] = relationship(
         foreign_keys="DuplicateCandidate.company_id", back_populates="company", cascade="all, delete-orphan"

@@ -62,6 +62,7 @@ import { Banner, EmptyState, ErrorBanner, ErrorState, LoadingState } from "@/com
 import { EditCompanyModal } from "@/components/modals/EditCompanyModal";
 import { VerifyCompanyModal } from "@/components/modals/VerifyCompanyModal";
 import { ContactModal } from "@/components/modals/ContactModal";
+import { WebsiteEnrichmentCard } from "@/components/WebsiteEnrichmentCard";
 
 const HISTORY_PREVIEW_LIMIT = 12;
 
@@ -493,6 +494,10 @@ export function CompanyDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          {!isMerged && (
+            <WebsiteEnrichmentCard companyId={company.id} companyWebsite={company.website} />
+          )}
 
           <Card>
             <CardHeader className="flex-row items-start justify-between gap-3">

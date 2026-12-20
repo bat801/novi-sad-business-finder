@@ -22,6 +22,7 @@ class DiscoveryRunOptions(APIModel):
 
     geographic_scope: Literal["city", "wider"] = "city"
     max_records_per_source: int | None = Field(default=None, ge=1, le=5000)
+    enrich_websites: bool | None = None
 
 
 class DiscoveryRunCreate(APIModel):
@@ -120,6 +121,7 @@ class DiscoveredCompanyRead(APIModel):
     needs_review: bool = False
     is_new: bool = False
     enrichment_status: str | None = None
+    enrichment_error: str | None = None
     enriched_at: datetime | None = None
     linked_at: datetime
 

@@ -41,6 +41,7 @@ import {
   CategoryBadge,
   DiscoveryRunStatusBadge,
   DiscoveryStepStatusBadge,
+  EnrichmentStatusBadge,
   QualityBadge,
   SourceTypeBadge,
   VerificationBadge,
@@ -112,6 +113,18 @@ function RunDetailPanel({
   const warnings = progress.warnings ?? [];
   const errors = progress.errors ?? [];
 
+  const enrichmentEnabled = Boolean(progress.enrichment_enabled ?? run.options?.enrich_websites);
+  const enrichmentTotal = progress.enrichment_total ?? 0;
+  const enrichmentProcessed = progress.enrichment_processed ?? 0;
+  const enrichmentCompleted = progress.enrichment_completed ?? 0;
+  const enrichmentNeedsReview = progress.enrichment_needs_review ?? 0;
+  const enrichmentFailed = progress.enrichment_failed ?? 0;
+  const enrichmentSkipped = progress.enrichment_skipped ?? 0;
+  const enrichmentPercent =
+    enrichmentTotal > 0
+      ? Math.min(100, Math.round((enrichmentProcessed / enrichmentTotal) * 100))
+      : 0;
+
   return (
     <Card>
       <CardHeader className="gap-3">
@@ -126,6 +139,8 @@ function RunDetailPanel({
               {run.target_city}
               {scope ? ` · ${GEOGRAPHIC_SCOPE_LABELS[scope] ?? scope}` : ""}
               {maxRecords ? ` · max ${maxRecords} records per source` : ""}
+              {" · website enrichment "}
+              {enrichmentEnabled ? "on" : "off"}
               {" · "}
               {run.selected_categories.map((category) => categoryLabel(category)).join(" + ")}
             </CardDescription>
@@ -218,6 +233,51 @@ function RunDetailPanel({
             </p>
           )}
         </div>
+
+        {enrichmentEnabled && (
+          <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-foreground">
+                Website enrichment: {enrichmentProcessed} of {enrichmentTotal} companies
+                processed
+              </span>
+              <span className="text-muted-foreground">{enrichmentPercent}%</span>
+            </div>
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Website enrichment progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={enrichmentPercent}
+            >
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all",
+                  enrichmentFailed > 0 ? "bg-amber-500" : "bg-teal-500",
+                )}
+                style={{ width: `${enrichmentPercent}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone={enrichmentCompleted > 0 ? "emerald" : "slate"}>
+                {enrichmentCompleted} enriched
+              </Badge>
+              <Badge tone={enrichmentNeedsReview > 0 ? "amber" : "slate"}>
+                {enrichmentNeedsReview} need review
+              </Badge>
+              <Badge tone={enrichmentFailed > 0 ? "rose" : "slate"}>
+                {enrichmentFailed} failed
+              </Badge>
+              <Badge tone="slate">{enrichmentSkipped} skipped</Badge>
+            </div>
+            {progress.current_enrichment && run.status === "running" && (
+              <p className="text-xs text-muted-foreground">
+                Current website: {progress.current_enrichment}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2 text-xs">
           <Badge tone="sky">{run.discovered_count} discovered</Badge>
@@ -333,6 +393,7 @@ function RunDetailPanel({
                     <th className="px-3 py-2 font-medium">Quality</th>
                     <th className="px-3 py-2 font-medium">Verification</th>
                     <th className="px-3 py-2 font-medium">Website</th>
+                    <th className="px-3 py-2 font-medium">Enrichment</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -392,6 +453,23 @@ function CompanyRow({ company }: { company: DiscoveredCompanyRead }) {
           <span className="text-muted-foreground">—</span>
         )}
       </td>
+      <td className="max-w-[240px] px-3 py-2.5 text-xs">
+        {company.enrichment_status ? (
+          <div className="space-y-1">
+            <EnrichmentStatusBadge status={company.enrichment_status} />
+            {company.enrichment_error && (
+              <p className="break-words text-[11px] text-rose-700">{company.enrichment_error}</p>
+            )}
+            {company.enriched_at && (
+              <p className="text-[11px] text-muted-foreground">
+                {formatDateTime(company.enriched_at)}
+              </p>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </td>
     </tr>
   );
 }
@@ -404,6 +482,7 @@ export function DiscoveryPage() {
   const [selectedSources, setSelectedSources] = useState<string[] | null>(null);
   const [geographicScope, setGeographicScope] = useState<"city" | "wider">("city");
   const [maxRecords, setMaxRecords] = useState("");
+  const [enrichWebsites, setEnrichWebsites] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -559,6 +638,7 @@ export function DiscoveryPage() {
     }
     const options: DiscoveryRunCreatePayload["options"] = {
       geographic_scope: geographicScope,
+      enrich_websites: enrichWebsites,
     };
     if (maxRecords.trim() !== "") {
       const parsed = Number(maxRecords);
@@ -944,6 +1024,24 @@ export function DiscoveryPage() {
                   </div>
                 )}
               </fieldset>
+
+              <label className="flex items-start gap-2 rounded-md border border-border px-2.5 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={enrichWebsites}
+                  onChange={(event) => setEnrichWebsites(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium leading-5 text-foreground">
+                    Scan official company websites for contacts
+                  </span>
+                  <span className="block text-[11px] leading-4 text-muted-foreground">
+                    Crawl only each company&apos;s own public website with robots.txt and safety
+                    limits. Extracted contacts keep their source page and are never auto-verified.
+                  </span>
+                </span>
+              </label>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Geographic scope" htmlFor="discovery-scope">

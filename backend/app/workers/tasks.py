@@ -40,3 +40,33 @@ def execute_discovery_run(run_id: int) -> None:
                 run_id,
                 extra={"event": "discovery_run_crash_record_failed", "run_id": run_id},
             )
+
+
+@celery_app.task(name="app.workers.tasks.execute_website_enrichment_job")
+def execute_website_enrichment_job(job_id: int) -> None:
+    """Execute one website enrichment job in the background.
+
+    Failures are persisted on the job instead of propagating, matching the
+    discovery task behaviour (important in eager test mode).
+    """
+    from app.services.website_enrichment import (
+        execute_enrichment_job,
+        mark_enrichment_job_crashed,
+    )
+
+    try:
+        execute_enrichment_job(job_id)
+    except Exception as exc:  # noqa: BLE001 - fatal errors must be persisted, not raised
+        logger.exception(
+            "Website enrichment job %s crashed unexpectedly",
+            job_id,
+            extra={"event": "website_enrichment_crashed", "job_id": job_id},
+        )
+        try:
+            mark_enrichment_job_crashed(job_id, type(exc).__name__)
+        except Exception:  # noqa: BLE001 - last-resort logging only
+            logger.exception(
+                "Could not persist crash status for website enrichment job %s",
+                job_id,
+                extra={"event": "website_enrichment_crash_record_failed", "job_id": job_id},
+            )

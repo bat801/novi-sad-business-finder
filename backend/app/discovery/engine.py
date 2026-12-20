@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings, get_settings
@@ -30,6 +30,7 @@ from app.discovery.registry import registry
 from app.models import DiscoveryRun, DiscoveryRunCompany, DiscoveryRunStep, Source
 from app.models.enums import (
     ACTIVE_RUN_STATUSES,
+    DiscoveryEnrichmentStatus,
     DiscoveryRunStatus,
     RunStepStatus,
 )
@@ -156,6 +157,413 @@ def cancel_requested_now(session: Session, run_id: int) -> bool:
     )
 
 
+_EMPTY_ENRICHMENT_PROGRESS: dict[str, object] = {
+    "enrichment_total": 0,
+    "enrichment_processed": 0,
+    "enrichment_completed": 0,
+    "enrichment_needs_review": 0,
+    "enrichment_failed": 0,
+    "enrichment_skipped": 0,
+    "current_enrichment": None,
+}
+
+
+def _resolve_enrich_websites(options: dict[str, object], settings: Settings) -> bool:
+    value = options.get("enrich_websites")
+    if isinstance(value, bool):
+        return value
+    return bool(settings.discovery_default_enrich_websites)
+
+
+def _ensure_enrichment_progress(run: DiscoveryRun, enabled: bool) -> None:
+    progress = dict(run.progress or {})
+    progress["enrichment_enabled"] = bool(enabled)
+    for key, default in _EMPTY_ENRICHMENT_PROGRESS.items():
+        progress.setdefault(key, default)
+    if not enabled:
+        progress["current_enrichment"] = None
+    run.progress = progress
+
+
+def _refresh_enrichment_progress(
+    run: DiscoveryRun,
+    steps: list[DiscoveryRunStep],
+    *,
+    total: int,
+    processed: int,
+    completed: int,
+    needs_review: int,
+    failed: int,
+    skipped: int,
+    current: str | None,
+    message: str,
+    warnings: list[str] | None = None,
+    errors: list[str] | None = None,
+) -> None:
+    progress = dict(run.progress or {})
+    progress.update(
+        {
+            "enrichment_enabled": True,
+            "enrichment_total": total,
+            "enrichment_processed": processed,
+            "enrichment_completed": completed,
+            "enrichment_needs_review": needs_review,
+            "enrichment_failed": failed,
+            "enrichment_skipped": skipped,
+            "current_enrichment": current,
+        }
+    )
+    run.progress = progress
+    _refresh_progress(
+        run,
+        steps,
+        stage="enriching",
+        current_source=None,
+        message=message,
+        warnings=warnings,
+        errors=errors,
+    )
+
+
+def _mark_enrichment_link(
+    link: DiscoveryRunCompany, status_value: str, error: str | None, when
+) -> None:
+    link.enrichment_status = status_value
+    link.enrichment_error = error[:1000] if error else None
+    link.enriched_at = when
+
+
+def _run_enrichment_phase(
+    session: Session,
+    run: DiscoveryRun,
+    steps: list[DiscoveryRunStep],
+    *,
+    settings: Settings,
+) -> bool:
+    """Enrich websites for eligible run-company links; returns True when cancelled."""
+    from app.services import website_enrichment as enrichment
+
+    links = list(
+        session.scalars(
+            select(DiscoveryRunCompany)
+            .where(
+                DiscoveryRunCompany.run_id == run.id,
+                or_(
+                    DiscoveryRunCompany.enrichment_status.is_(None),
+                    DiscoveryRunCompany.enrichment_status
+                    == DiscoveryEnrichmentStatus.SOURCE_INGESTED.value,
+                ),
+            )
+            .order_by(DiscoveryRunCompany.id.asc())
+            .execution_options(populate_existing=True)
+        ).all()
+    )
+    total = len(links)
+    if total == 0:
+        _refresh_enrichment_progress(
+            run,
+            steps,
+            total=0,
+            processed=0,
+            completed=0,
+            needs_review=0,
+            failed=0,
+            skipped=0,
+            current=None,
+            message="No companies need website enrichment for this run.",
+        )
+        session.commit()
+        return False
+
+    processed = 0
+    completed = 0
+    needs_review = 0
+    failed = 0
+    skipped = 0
+    attempts = 0
+    limit = max(0, int(settings.discovery_enrichment_limit or 0))
+
+    def check_cancel() -> bool:
+        cancel_session = SessionLocal()
+        try:
+            return cancel_requested_now(cancel_session, run.id)
+        finally:
+            cancel_session.close()
+
+    _refresh_enrichment_progress(
+        run,
+        steps,
+        total=total,
+        processed=processed,
+        completed=completed,
+        needs_review=needs_review,
+        failed=failed,
+        skipped=skipped,
+        current=None,
+        message=f"Enriching company websites (0/{total})...",
+    )
+    session.commit()
+
+    for index, link in enumerate(links):
+        if cancel_requested_now(session, run.id):
+            now = utcnow()
+            for remaining in links[index:]:
+                _mark_enrichment_link(
+                    remaining,
+                    DiscoveryEnrichmentStatus.WEBSITE_CANCELLED.value,
+                    "Cancelled before enrichment started",
+                    now,
+                )
+                skipped += 1
+                processed += 1
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=None,
+                message="Discovery run was cancelled; website enrichment stopped.",
+            )
+            session.commit()
+            return True
+
+        prep = enrichment.inspect_discovery_enrichment(link.company_id)
+        label = prep.company_name or f"Company #{link.company_id}"
+        if prep.outcome == "no_website":
+            _mark_enrichment_link(
+                link,
+                DiscoveryEnrichmentStatus.WEBSITE_SKIPPED_NO_WEBSITE.value,
+                prep.error_message,
+                utcnow(),
+            )
+            skipped += 1
+            processed += 1
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=None,
+                message=f"Skipped {label}: no website available ({processed}/{total}).",
+            )
+            session.commit()
+            continue
+        if prep.outcome != "ready" or not prep.website_url or not prep.website_domain:
+            error_message = prep.error_message or "Website enrichment could not be started."
+            _mark_enrichment_link(
+                link,
+                DiscoveryEnrichmentStatus.WEBSITE_FAILED.value,
+                error_message,
+                utcnow(),
+            )
+            failed += 1
+            processed += 1
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=None,
+                message=f"Website enrichment failed for {label} ({processed}/{total}).",
+                errors=[f"Website enrichment failed for {label}: {error_message}"],
+            )
+            session.commit()
+            continue
+        if limit and attempts >= limit:
+            _mark_enrichment_link(
+                link,
+                DiscoveryEnrichmentStatus.WEBSITE_SKIPPED_LIMIT.value,
+                "Skipped: the per-run website enrichment limit was reached.",
+                utcnow(),
+            )
+            skipped += 1
+            processed += 1
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=None,
+                message=f"Skipped {label}: website enrichment limit reached ({processed}/{total}).",
+            )
+            session.commit()
+            continue
+
+        _refresh_enrichment_progress(
+            run,
+            steps,
+            total=total,
+            processed=processed,
+            completed=completed,
+            needs_review=needs_review,
+            failed=failed,
+            skipped=skipped,
+            current=label,
+            message=f"Enriching {label} ({processed}/{total})...",
+        )
+        session.commit()
+
+        created = enrichment.create_discovery_enrichment_job(
+            link.company_id,
+            discovery_run_id=run.id,
+            website_url=prep.website_url,
+            website_domain=prep.website_domain,
+        )
+        if created.outcome != "ready" or created.job_id is None:
+            error_message = created.error_message or "Website enrichment could not be started."
+            _mark_enrichment_link(
+                link,
+                DiscoveryEnrichmentStatus.WEBSITE_FAILED.value,
+                error_message,
+                utcnow(),
+            )
+            failed += 1
+            processed += 1
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=None,
+                message=f"Website enrichment failed for {label} ({processed}/{total}).",
+                errors=[f"Website enrichment failed for {label}: {error_message}"],
+            )
+            session.commit()
+            continue
+
+        attempts += 1
+        outcome = enrichment.execute_enrichment_job(
+            created.job_id, cancel_check=check_cancel
+        )
+        finished_at = outcome.completed_at or utcnow()
+        if outcome.status == "completed":
+            processed += 1
+            if outcome.identity_matched:
+                completed += 1
+                _mark_enrichment_link(
+                    link, DiscoveryEnrichmentStatus.WEBSITE_ENRICHED.value, None, finished_at
+                )
+            else:
+                needs_review += 1
+                _mark_enrichment_link(
+                    link,
+                    DiscoveryEnrichmentStatus.WEBSITE_NEEDS_REVIEW.value,
+                    None,
+                    finished_at,
+                )
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=label,
+                message=f"Enriched {label} ({processed}/{total}).",
+            )
+            session.commit()
+            continue
+        if outcome.status == "cancelled":
+            _mark_enrichment_link(
+                link,
+                DiscoveryEnrichmentStatus.WEBSITE_CANCELLED.value,
+                outcome.error_message or "Website enrichment was cancelled.",
+                finished_at,
+            )
+            skipped += 1
+            processed += 1
+            now = utcnow()
+            for remaining in links[index + 1 :]:
+                _mark_enrichment_link(
+                    remaining,
+                    DiscoveryEnrichmentStatus.WEBSITE_CANCELLED.value,
+                    "Cancelled before enrichment started",
+                    now,
+                )
+                skipped += 1
+                processed += 1
+            _refresh_enrichment_progress(
+                run,
+                steps,
+                total=total,
+                processed=processed,
+                completed=completed,
+                needs_review=needs_review,
+                failed=failed,
+                skipped=skipped,
+                current=None,
+                message="Discovery run was cancelled; website enrichment stopped.",
+            )
+            session.commit()
+            return True
+
+        error_message = (
+            outcome.error_message or outcome.error_code or "Website enrichment failed."
+        )
+        _mark_enrichment_link(
+            link,
+            DiscoveryEnrichmentStatus.WEBSITE_FAILED.value,
+            error_message,
+            finished_at,
+        )
+        failed += 1
+        processed += 1
+        _refresh_enrichment_progress(
+            run,
+            steps,
+            total=total,
+            processed=processed,
+            completed=completed,
+            needs_review=needs_review,
+            failed=failed,
+            skipped=skipped,
+            current=None,
+            message=f"Website enrichment failed for {label} ({processed}/{total}).",
+            errors=[f"Website enrichment failed for {label}: {error_message}"],
+        )
+        session.commit()
+
+    _refresh_enrichment_progress(
+        run,
+        steps,
+        total=total,
+        processed=processed,
+        completed=completed,
+        needs_review=needs_review,
+        failed=failed,
+        skipped=skipped,
+        current=None,
+        message=(
+            f"Website enrichment finished: {completed} enriched, {needs_review} need review, "
+            f"{failed} failed, {skipped} skipped."
+        ),
+    )
+    session.commit()
+    return False
+
+
 def _load_run(session: Session, run_id: int) -> DiscoveryRun | None:
     return session.scalar(
         select(DiscoveryRun)
@@ -263,6 +671,28 @@ def _finalize(session: Session, run_id: int) -> RunExecution:
             if step.status in {RunStepStatus.PENDING.value, RunStepStatus.RUNNING.value}:
                 step.status = RunStepStatus.SKIPPED.value
                 step.completed_at = step.completed_at or now
+        if _resolve_enrich_websites(dict(run.options or {}), get_settings()):
+            pending_links = list(
+                session.scalars(
+                    select(DiscoveryRunCompany)
+                    .where(
+                        DiscoveryRunCompany.run_id == run_id,
+                        or_(
+                            DiscoveryRunCompany.enrichment_status.is_(None),
+                            DiscoveryRunCompany.enrichment_status
+                            == DiscoveryEnrichmentStatus.SOURCE_INGESTED.value,
+                        ),
+                    )
+                    .execution_options(populate_existing=True)
+                ).all()
+            )
+            for link in pending_links:
+                _mark_enrichment_link(
+                    link,
+                    DiscoveryEnrichmentStatus.WEBSITE_CANCELLED.value,
+                    "Cancelled",
+                    now,
+                )
         run.status = DiscoveryRunStatus.CANCELLED.value
         run.completed_at = now
         run.error_summary = None
@@ -325,6 +755,15 @@ def _finalize(session: Session, run_id: int) -> RunExecution:
         )
     else:
         message = "Discovery run failed: no selected source completed successfully."
+    enrichment_total = int(progress.get("enrichment_total") or 0)
+    if progress.get("enrichment_enabled") and enrichment_total > 0:
+        message = (
+            f"{message} Website enrichment: "
+            f"{int(progress.get('enrichment_completed') or 0)} enriched, "
+            f"{int(progress.get('enrichment_needs_review') or 0)} need review, "
+            f"{int(progress.get('enrichment_failed') or 0)} failed, "
+            f"{int(progress.get('enrichment_skipped') or 0)} skipped."
+        )
     _refresh_progress(
         run,
         steps,
@@ -362,12 +801,15 @@ def execute_run(run_id: int) -> RunExecution:
         if run.status not in ACTIVE_RUN_STATUSES:
             return RunExecution(run_id=run_id, status=run.status)
         steps = list(run.steps)
+        options = dict(run.options or {})
+        enrich_enabled = _resolve_enrich_websites(options, settings)
 
         run.status = DiscoveryRunStatus.RUNNING.value
         if run.started_at is None:
             run.started_at = utcnow()
         run.completed_at = None
         sync_run_counts(run, steps)
+        _ensure_enrichment_progress(run, enrich_enabled)
         _refresh_progress(
             run,
             steps,
@@ -384,7 +826,6 @@ def execute_run(run_id: int) -> RunExecution:
         )
 
         request = build_discovery_request(settings, run)
-        options = dict(run.options or {})
         max_records_raw = options.get("max_records_per_source")
         max_records = (
             int(max_records_raw)
@@ -618,6 +1059,14 @@ def execute_run(run_id: int) -> RunExecution:
                 },
             )
 
+        if cancel_requested_now(session, run_id):
+            return _finalize(session, run_id)
+        if enrich_enabled:
+            cancelled_during_enrichment = _run_enrichment_phase(
+                session, run, steps, settings=settings
+            )
+            if cancelled_during_enrichment:
+                return _finalize(session, run_id)
         return _finalize(session, run_id)
     finally:
         session.close()

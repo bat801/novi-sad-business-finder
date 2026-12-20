@@ -243,6 +243,14 @@ export interface DiscoveryRunProgress {
   processed_sources?: number;
   processed_records?: number;
   current_source?: string | null;
+  enrichment_enabled?: boolean;
+  enrichment_total?: number;
+  enrichment_processed?: number;
+  enrichment_completed?: number;
+  enrichment_needs_review?: number;
+  enrichment_failed?: number;
+  enrichment_skipped?: number;
+  current_enrichment?: string | null;
   warnings?: string[];
   errors?: string[];
   message?: string;
@@ -296,6 +304,7 @@ export interface DiscoveredCompanyRead {
   needs_review: boolean;
   is_new: boolean;
   enrichment_status: string | null;
+  enrichment_error: string | null;
   enriched_at: string | null;
   linked_at: string;
 }
@@ -309,6 +318,7 @@ export interface DiscoveryRunSummary {
   options: {
     geographic_scope?: "city" | "wider";
     max_records_per_source?: number | null;
+    enrich_websites?: boolean;
     [key: string]: unknown;
   };
   status: DiscoveryRunStatus;
@@ -342,5 +352,81 @@ export interface DiscoveryRunCreatePayload {
   options: {
     geographic_scope: "city" | "wider";
     max_records_per_source?: number;
+    enrich_websites?: boolean;
   };
+}
+
+export type WebsiteEnrichmentJobStatus = "pending" | "running" | "completed" | "failed" | "cancelled";
+
+export type WebsiteEnrichmentContactOutcome = "added" | "upgraded" | "existing";
+
+export interface WebsiteEnrichmentPageSummary {
+  url: string;
+  title: string | null;
+  status_code: number;
+  email_count: number;
+  phone_count: number;
+  social_count: number;
+}
+
+export interface WebsiteEnrichmentContactSummary {
+  contact_type: ContactType;
+  value: string;
+  normalized_value: string;
+  verification_status: VerificationStatus;
+  source_url: string | null;
+  outcome: WebsiteEnrichmentContactOutcome;
+}
+
+export interface WebsiteEnrichmentSummary {
+  website_url: string | null;
+  website_domain: string | null;
+  pages_fetched: number;
+  pages: WebsiteEnrichmentPageSummary[];
+  identity_matched: boolean;
+  identity_score: number;
+  source_linked: boolean;
+  company_fields_updated: string[];
+  contacts_added: number;
+  contacts_added_by_type: Record<string, number>;
+  contacts_upgraded: number;
+  contacts_unchanged: number;
+  contacts_processed: number;
+  contacts: WebsiteEnrichmentContactSummary[];
+}
+
+export interface WebsiteEnrichmentIdentityEvidence {
+  matched: boolean;
+  score: number;
+  company_tokens?: string[];
+  domain_tokens?: string[];
+  title_match?: boolean;
+  body_match_count?: number;
+  required_body_matches?: number;
+  domain_match?: boolean;
+  registry_match?: boolean;
+  matched_tokens?: string[];
+  notes?: string[];
+}
+
+export interface WebsiteEnrichmentJob {
+  id: number;
+  company_id: number;
+  requested_url: string | null;
+  website_url: string | null;
+  website_domain: string | null;
+  status: WebsiteEnrichmentJobStatus;
+  pages_fetched: number;
+  identity_matched: boolean | null;
+  identity_evidence: WebsiteEnrichmentIdentityEvidence | null;
+  summary: WebsiteEnrichmentSummary | null;
+  warnings: string[];
+  error_code: string | null;
+  error_message: string | null;
+  origin: string;
+  discovery_run_id: number | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
 }

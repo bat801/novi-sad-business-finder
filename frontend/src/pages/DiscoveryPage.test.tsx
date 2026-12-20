@@ -147,6 +147,7 @@ function makeRun(overrides: Partial<DiscoveryRunDetail> = {}): DiscoveryRunDetai
         needs_review: false,
         is_new: true,
         enrichment_status: "source_ingested",
+        enrichment_error: null,
         enriched_at: null,
         linked_at: "2026-12-19T10:00:02Z",
       },
@@ -246,6 +247,7 @@ function installFetch() {
             needs_review: false,
             is_new: true,
             enrichment_status: "source_ingested",
+            enrichment_error: null,
             enriched_at: null,
             linked_at: "2026-12-19T11:00:00Z",
           },
@@ -403,7 +405,11 @@ describe("DiscoveryPage", () => {
       target_city: "Novi Sad",
       categories: ["it"],
       selected_sources: ["fixture"],
-      options: { geographic_scope: "wider", max_records_per_source: 25 },
+      options: {
+        geographic_scope: "wider",
+        max_records_per_source: 25,
+        enrich_websites: true,
+      },
     });
 
     const region = await screen.findByRole("region", { name: "Run detail" });
@@ -411,6 +417,119 @@ describe("DiscoveryPage", () => {
     expect(
       within(region).getByText("Test fixture (synthetic data, tests/E2E only)"),
     ).toBeInTheDocument();
+  });
+
+  it("allows disabling website enrichment when starting a discovery run", async () => {
+    const user = userEvent.setup();
+    runsState = [];
+    renderPage();
+
+    const enrichment = await screen.findByRole("checkbox", {
+      name: /Scan official company websites for contacts/,
+    });
+    expect(enrichment).toBeChecked();
+    await user.click(enrichment);
+    expect(enrichment).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Start discovery run" }));
+
+    await screen.findByText(/Discovery run .* was created\./);
+    const calls = postCalls("/api/discovery/runs");
+    expect(calls).toHaveLength(1);
+    const body = JSON.parse(String((calls[0][1] as RequestInit).body));
+    expect(body.options).toEqual({
+      geographic_scope: "city",
+      enrich_websites: false,
+    });
+  });
+
+  it("shows website enrichment progress counters and per-company outcomes", async () => {
+    const user = userEvent.setup();
+    runsState = [
+      makeRun({
+        id: 14,
+        run_name: "Enriched run",
+        status: "completed_with_errors",
+        options: { geographic_scope: "city", enrich_websites: true },
+        progress: {
+          stage: "completed",
+          total_sources: 1,
+          completed_sources: 1,
+          failed_sources: 0,
+          processed_sources: 1,
+          processed_records: 2,
+          current_source: null,
+          enrichment_enabled: true,
+          enrichment_total: 2,
+          enrichment_processed: 2,
+          enrichment_completed: 1,
+          enrichment_needs_review: 0,
+          enrichment_failed: 1,
+          enrichment_skipped: 0,
+          current_enrichment: null,
+          warnings: [],
+          errors: ["Company X website could not be crawled."],
+          message: "Website enrichment: 1 enriched, 0 need review, 1 failed, 0 skipped.",
+        },
+        error_summary: "Website enrichment had errors.",
+        discovered_count: 2,
+        new_company_count: 2,
+        failed_count: 1,
+        companies: [
+          {
+            company_id: 301,
+            name: "Enriched Firma DOO",
+            category: "it",
+            category_label: "IT",
+            city: "Novi Sad",
+            website: "https://enriched.example",
+            verification_status: "source_confirmed",
+            data_quality_score: 78,
+            needs_review: false,
+            is_new: true,
+            enrichment_status: "website_enriched",
+            enrichment_error: null,
+            enriched_at: "2026-12-19T10:00:04Z",
+            linked_at: "2026-12-19T10:00:02Z",
+          },
+          {
+            company_id: 302,
+            name: "Broken Site DOO",
+            category: "it",
+            category_label: "IT",
+            city: "Novi Sad",
+            website: "https://broken.example",
+            verification_status: "discovered",
+            data_quality_score: 45,
+            needs_review: false,
+            is_new: true,
+            enrichment_status: "website_failed",
+            enrichment_error: "Website returned HTTP 404.",
+            enriched_at: "2026-12-19T10:00:05Z",
+            linked_at: "2026-12-19T10:00:03Z",
+          },
+        ],
+      }),
+    ];
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: /Enriched run/ }));
+    const region = await screen.findByRole("region", { name: "Run detail" });
+
+    expect(
+      within(region).getByText("Website enrichment: 2 of 2 companies processed"),
+    ).toBeInTheDocument();
+    expect(within(region).getByText("1 enriched")).toBeInTheDocument();
+    expect(within(region).getByText("0 need review")).toBeInTheDocument();
+    expect(within(region).getAllByText("1 failed").length).toBeGreaterThanOrEqual(1);
+    expect(within(region).getByText("0 skipped")).toBeInTheDocument();
+    expect(within(region).getByText(/website enrichment on/)).toBeInTheDocument();
+    expect(within(region).getAllByText("Website enriched").length).toBeGreaterThanOrEqual(1);
+    expect(within(region).getAllByText("Website failed").length).toBeGreaterThanOrEqual(1);
+    expect(within(region).getByText("Website returned HTTP 404.")).toBeInTheDocument();
+    expect(within(region).getByText("Company X website could not be crawled.")).toBeInTheDocument();
+    expect(
+      within(region).getByRole("progressbar", { name: "Website enrichment progress" }),
+    ).toHaveAttribute("aria-valuenow", "100");
   });
 
   it("validates the form and shows server errors from run creation", async () => {
