@@ -112,11 +112,30 @@ def seed_sources(session: Session) -> int:
 
 
 def _geometry_sql(geometry: dict[str, Any]):
+    """PostGIS expression that normalizes GeoJSON into a valid MultiPolygon.
+
+    ``ST_MakeValid`` repairs self-touching or otherwise invalid OSM rings and
+    ``ST_CollectionExtract(..., 3)`` keeps only polygonal parts so the value
+    always matches the ``geometry(MULTIPOLYGON, 4326)`` column.
+    """
+
     geom_json = json.dumps(geometry)
-    return func.ST_Multi(func.ST_SetSRID(func.ST_GeomFromGeoJSON(geom_json), 4326))
+    return func.ST_Multi(
+        func.ST_CollectionExtract(
+            func.ST_MakeValid(func.ST_SetSRID(func.ST_GeomFromGeoJSON(geom_json), 4326)),
+            3,
+        )
+    )
 
 
 def seed_districts(session: Session, path: Path | None = None) -> int:
+    """Create or refresh district boundaries from the local GeoJSON seed file.
+
+    Idempotent: districts are matched by ``(name, city)`` and their boundary is
+    refreshed on every run so boundary data fixes reach existing databases.
+    Returns the number of newly created districts.
+    """
+
     file_path = path or DISTRICTS_FILE
     if not file_path.exists():
         logger.info("District seed file not found at %s; skipping district seeding", file_path)
@@ -125,6 +144,7 @@ def seed_districts(session: Session, path: Path | None = None) -> int:
     data = json.loads(file_path.read_text(encoding="utf-8"))
     features = data.get("features", []) if isinstance(data, dict) else []
     created = 0
+    processed = 0
     for feature in features:
         properties = feature.get("properties") or {}
         name = properties.get("name")
@@ -132,19 +152,28 @@ def seed_districts(session: Session, path: Path | None = None) -> int:
         geometry = feature.get("geometry")
         if not name or not geometry:
             continue
+        boundary_source = properties.get("source") or "OpenStreetMap via Nominatim (ODbL 1.0)"
         existing = session.scalar(
             select(District).where(District.name == name, District.city == city)
         )
+        boundary_expr = _geometry_sql(geometry)
         if existing is None:
-            district = District(
-                name=name,
-                city=city,
-                boundary_source=properties.get("source") or "OpenStreetMap (via Nominatim)",
-            )
-            district.geographic_boundary = _geometry_sql(geometry)
+            district = District(name=name, city=city, boundary_source=boundary_source)
+            district.geographic_boundary = boundary_expr
             session.add(district)
             created += 1
+        else:
+            existing.boundary_source = boundary_source
+            existing.geographic_boundary = boundary_expr
+        processed += 1
     session.commit()
+    if processed:
+        logger.info(
+            "District seed processed %d boundaries (%d created) from %s",
+            processed,
+            created,
+            file_path,
+        )
     return created
 
 

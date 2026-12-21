@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Loader2,
+  Map as MapIcon,
   Plus,
   RotateCcw,
   Search,
@@ -20,6 +21,7 @@ import {
   downloadCompaniesExport,
   filtersFromSearchParams,
   filtersToSearchParams,
+  mapUrlFromFilters,
   type CompanyFilterState,
 } from "@/lib/query";
 import {
@@ -37,7 +39,7 @@ import type {
   Page,
   SourceRead,
 } from "@/types";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClassName } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Select, TextInput } from "@/components/ui/Form";
 import {
@@ -226,6 +228,14 @@ export function CompaniesPage() {
             <Plus className="h-4 w-4" />
             Add company
           </Button>
+          <Link
+            to={mapUrlFromFilters(filters)}
+            className={buttonClassName({ variant: "outline" })}
+            title="Open the map with the current directory filters"
+          >
+            <MapIcon className="h-4 w-4" />
+            View on map
+          </Link>
           <Button
             variant="outline"
             onClick={() => void handleExport("csv")}
@@ -694,9 +704,20 @@ export function CompaniesPage() {
                         {company.address ?? "No address"}
                       </p>
                       {company.latitude !== null && company.longitude !== null && (
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {company.latitude.toFixed(4)}, {company.longitude.toFixed(4)}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <span>
+                            {company.latitude.toFixed(4)}, {company.longitude.toFixed(4)}
+                          </span>
+                          <Link
+                            to={mapUrlFromFilters(filters, company.id)}
+                            className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                            aria-label={`Show ${company.name} on map`}
+                          >
+                            <MapIcon className="h-3 w-3 shrink-0" />
+                            Map
+                            <span className="sr-only"> for {company.name}</span>
+                          </Link>
+                        </div>
                       )}
                     </td>
                     <td className="px-3 py-3">

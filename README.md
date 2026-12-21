@@ -4,7 +4,7 @@ A local, self-hosted B2B lead workspace for discovering IT and Transportation & 
 
 The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + Redis/Celery + React/Vite + MapLibre) and runs entirely in Docker Compose.
 
-> **Project status:** Phase 1 (Foundation), Phase 2 (Core Company Management), Phase 3 (Discovery Engine) and Phase 4 (Website Contact Extraction) are implemented and tested. Map UI/geocoding (Phase 5), import (Phase 6), and analytics/polish (Phase 7) are **planned and not implemented yet**. Nothing in this repository fabricates companies or contacts: the workspace starts empty and only shows records you create, records collected from real public sources by discovery runs, or clearly synthetic fixture records when the test-only fixture source is explicitly enabled.
+> **Project status:** Phase 1 (Foundation), Phase 2 (Core Company Management), Phase 3 (Discovery Engine), Phase 4 (Website Contact Extraction) and Phase 5 (Geographic Features) are implemented and tested. Import (Phase 6) and analytics/polish (Phase 7) are **planned and not implemented yet**. Nothing in this repository fabricates companies or contacts: the workspace starts empty and only shows records you create, records collected from real public sources by discovery runs, or clearly synthetic fixture records when the test-only fixture source is explicitly enabled.
 
 ---
 
@@ -16,34 +16,35 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 | 2 — Core Company Management | Company CRUD, contact CRUD, source catalog, company directory, company details, search/filtering/sorting/pagination, CSV and XLSX export, dedup/merge workflow | Done |
 | 3 — Discovery Engine | Discovery Center UI, source adapter interface, OpenStreetMap (Overpass) adapter, APR open-data adapter, directory placeholder, test fixture source, discovery runs, Celery execution, normalization, classification, deduplication, attribution | Done |
 | 4 — Website Contact Extraction | Official website identification, robots-aware crawling, email/phone/social extraction, SSRF protection, enrichment jobs and discovery-run integration | Done |
-| 5 — Geographic Features | Geocoding (Nominatim), PostGIS queries, district boundaries, interactive MapLibre map with clustering | Planned |
+| 5 — Geographic Features | Geocoding (Nominatim), PostGIS queries, 31 seeded OSM district boundaries, interactive MapLibre map with clustering, location card and export metadata | Done |
 | 6 — Advanced Data Management | Multi-source merging, CSV/JSON import, repeat discovery and record updates | Planned |
 | 7 — Polish and Reliability | Dashboard analytics, UI polish, performance, expanded tests and deployment readiness | Planned |
 
 ### What works today
 
 - **Company directory** (`/companies`) with URL-persisted filters, search, sorting and pagination: text search, category, district, source, has email/phone/website/location, verification status, needs review, quality score range, discovery date range.
+- **Map view** (`/map`): interactive keyless MapLibre map (OpenFreeMap Liberty style, OSM/ODbL data) with 31 district boundaries, category/approximate marker styles, clustering, marker popups, list↔map↔URL selection sync and URL-synced filters (search, category, district with counts, verification, has email/website, needs review). Links from the dashboard and directory preserve filters; street/approximate/unknown locations use hollow markers.
 - **Company management:** create (with automatic rule-based IT/logistics classification, contact normalization and duplicate check), edit, delete, manual verification status with audit history.
+- **Geocoding and districts:** on-demand Nominatim geocoding on the company Location card or via API with conservative accuracy (never `exact`), provider-normalized address/provider/timestamp, shared request throttle and database cache; manual location corrections are protected until explicitly overwritten. PostGIS stores real OSM district polygons and assigns the smallest containing district to companies from their coordinates; changing a stored address clears stale geocoder-derived location/metadata unless manually protected.
 - **Contacts:** add, edit, set primary, change verification status, delete; automatic normalization (lowercase email, E.164 Serbian phone numbers, normalized website URLs) and one primary contact per type.
 - **Duplicate review** (`/duplicates`): likely duplicates are detected on creation and during discovery; the directory warns when a pair needs review; you can merge either record into the other or dismiss the pair.
 - **Discovery Center** (`/discovery`): source catalog with availability, access requirements, limits and terms; start a discovery run for IT and/or logistics companies in Novi Sad from available free public sources (OpenStreetMap/Overpass and the official APR open-data snapshot; a permitted directory placeholder; a disabled-by-default synthetic fixture for tests) with an optional **Scan official company websites for contacts** checkbox; live progress polling including website enrichment progress/counters; per-source steps and warnings/errors; per-company enrichment status/error; retry unfinished sources/enrichment; cancel pending or running runs; links to touched companies.
 - **Discovery pipeline:** background Celery execution with per-source failure isolation, normalization, rule/structured classification, duplicate merging or review flags, safe enrichment of existing companies without overwriting manual edits, contact normalization and full source provenance. When `enrich_websites` is enabled, discovery runs also scan each touched company's own official website for contacts after source ingestion. Discovery-created companies start as `discovered` (not verified).
 - **Website contact extraction:** each active company detail page has a **Website contact scan** card (optional explicit website URL) that queues a background crawl job; results show identity match evidence, extracted emails/phones/LinkedIn/Facebook/Instagram profiles with exact source pages, added/upgraded/existing outcomes, warnings, page summaries and scan history. Crawling is bounded, same-site, robots.txt-aware, SSRF-protected and never auto-verifies contacts: identity-matched contacts are `source_confirmed`, unmatched or unrelated social profiles are `needs_review`, and human `verified`/`invalid` decisions and `manual_fields` are preserved. Phone values keep the displayed number in `value` and E.164 in `normalized_value`. No SMTP probing or outreach.
 - **Sources catalog** (`/sources`): 7 built-in sources with type, reliability level, description and current attribution counts.
-- **Export:** filtered or selected companies to CSV (UTF-8 BOM) and XLSX, 35 columns, capped at 50,000 rows.
-- **Dashboard** (`/`): counts by category, contact coverage, quality tiers, needs-review and pending duplicates, recently updated companies.
+- **Export:** filtered or selected companies to CSV (UTF-8 BOM) and XLSX, 38 columns (including `normalized_address`, `geocoding_provider`, `geocoded_at`), capped at 50,000 rows.
+- **Dashboard** (`/`): counts by category, contact/website coverage, mapped companies with location (links to `/map`), quality tiers, needs-review and pending duplicates, recently updated companies.
 - **Health checks:** every container has a health check; the sidebar shows whether the API is reachable.
 
 ### Not implemented yet
 
-- No map view in the UI and no geocoding yet (coordinates can be entered manually or come from discovery data; `GET /api/companies/map` is available as a data endpoint) — Phase 5.
 - No CSV/JSON import (Phase 6).
 - No authentication: the app is designed for a single local user and treats API requests as a local admin. The data model and API are structured so auth/roles can be added later.
 - No scheduled/periodic discovery runs: runs are started manually from the Discovery Center or API.
 - The public business directory adapter is an unavailable placeholder; nothing is scraped.
 - No JavaScript rendering for websites: Playwright settings exist but are disabled/not wired; only server-rendered HTML is crawled.
 - No contact verification emails, SMTP probing or outreach.
-- No district boundaries are seeded by default (the district GeoJSON file is not shipped yet), so district assignment/filtering is inactive until `backend/app/seed_data/novi_sad_districts.geojson` is added.
+- No automatic geocoding during discovery or imports (Phase 5 geocoding is on demand from the company profile or API), and no routing/address autocomplete/reverse geocoding.
 
 ---
 
@@ -51,7 +52,7 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 18, TypeScript, Vite 6, Tailwind CSS, TanStack Query 5, React Router 6, Lucide icons (MapLibre GL and Recharts are installed for Phase 5/7) |
+| Frontend | React 18, TypeScript, Vite 6, Tailwind CSS, TanStack Query 5, React Router 6, MapLibre GL JS 4, Lucide icons (Recharts is installed for Phase 7) |
 | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, pandas + openpyxl for exports, phonenumbers, httpx, BeautifulSoup4 (Playwright installed but not active) |
 | Database | PostgreSQL 16 with PostGIS 3.4 (`postgis/postgis:16-3.4`) |
 | Queue | Redis 7, Celery 5 |
@@ -85,29 +86,30 @@ Repository layout:
 ```
 backend/
   app/
-    api/          FastAPI routers (v1: companies, contacts, sources, export, duplicates, discovery, website enrichment, health)
+    api/          FastAPI routers (v1: companies incl. map/geocode, contacts, sources/districts incl. GeoJSON, export, duplicates, discovery, website enrichment, health)
     core/         settings, error types, logging, SSRF URL guards
     crawler/      SSRF-safe polite fetcher, robots.txt handling, HTML contact extraction, identity/social matching, bounded crawler
-    db/           SQLAlchemy session, idempotent seeding (7 sources, optional districts)
+    db/           SQLAlchemy session, idempotent seeding (7 sources, 31 OSM districts)
     discovery/    adapter contract/registry, OSM/Overpass, APR, directory placeholder, fixture, engine (with enrichment phase), ingestion, polite HTTP client
-    models/       SQLAlchemy models and enum-like values (including WebsiteEnrichmentJob)
+    models/       SQLAlchemy models and enum-like values (including WebsiteEnrichmentJob and GeocodingCache)
     schemas/      Pydantic request/response schemas
-    seed_data/    optional district GeoJSON (not shipped yet)
-    services/     company/contact/duplicate/export/quality/classification/normalization/geo/discovery-run/website-enrichment logic
+    seed_data/    31 real Novi Sad district boundaries from OSM (GeoJSON, ODbL 1.0)
+    services/     company/contact/duplicate/export/quality/classification/normalization/geo/geocoding/discovery-run/website-enrichment logic
     workers/      Celery app and tasks (`ping`, `execute_discovery_run`, `execute_website_enrichment_job`)
   alembic/        database migrations
   tests/          pytest suite (uses a separate test database; external network calls are mocked)
   fixtures/       synthetic discovery fixture (`discovery_fixture.json`)
 frontend/
   src/
-    components/   layout, UI primitives, modals, badges, WebsiteEnrichmentCard
+    components/   layout, UI primitives, modals, badges, WebsiteEnrichmentCard, MapView, CompanyLocationCard
     hooks/        debounced value
-    lib/          API client, React Query keys/invalidation, filter URL serialization, formatting
-    pages/        Dashboard, Companies, CompanyDetail, Discovery, Duplicates, Sources, NotFound
+    lib/          API client, React Query keys/invalidation, filter/map URL serialization, map GeoJSON/style helpers, formatting
+    pages/        Dashboard, Companies, CompanyDetail, Map, Discovery, Duplicates, Sources, NotFound
 docs/
   phase-2.md            Phase 2 feature, API, data-rule and test reference
   phase-3.md            Phase 3 discovery engine, API, pipeline, tests and limitations
   phase-4.md            Phase 4 website crawling, extraction, enrichment jobs/API, discovery integration, tests and limitations
+  phase-5.md            Phase 5 geocoding, district/PostGIS rules, map UI/API, migration, configuration, tests and limitations
   discovery-adapters.md Source adapter contract and guide for adding adapters
 scripts/
   dev.cmd         Windows helper for build/run/test/maintenance
@@ -176,18 +178,18 @@ Key variables:
 | `HTTP_USER_AGENT` | `novi-sad-business-finder/0.1 (local B2B research tool)` | Descriptive User-Agent for external requests; replace with a contact for public deployments |
 | `OVERPASS_ENDPOINTS`, `OVERPASS_TIMEOUT_SECONDS`, `OVERPASS_MAX_RETRIES`, `OVERPASS_RETRY_BACKOFF_SECONDS`, `OVERPASS_MIN_INTERVAL_SECONDS`, `OVERPASS_MAX_RESPONSE_BYTES` | Public Overpass endpoints and polite limits | Phase 3 OpenStreetMap adapter (endpoint rotation, retries, throttling, size guard) |
 | `APR_ENABLED`, `APR_ENDPOINT`, `APR_TIMEOUT_SECONDS`, `APR_MAX_RETRIES`, `APR_RETRY_BACKOFF_SECONDS`, `APR_MIN_INTERVAL_SECONDS`, `APR_MAX_RESPONSE_BYTES` | Official APR open-data endpoint and polite limits | Phase 3 APR monthly JSON snapshot adapter |
-| `NOMINATIM_BASE_URL`, `GEOCODER_*` | Public Nominatim endpoint, polite limits | Planned Phase 5 geocoding (defined, not called yet) |
+| `GEOCODER_PROVIDER`, `NOMINATIM_BASE_URL`, `GEOCODER_RATE_LIMIT_SECONDS`, `GEOCODER_TIMEOUT_SECONDS` | `nominatim`, public Nominatim endpoint, `1.1`, `20` | Phase 5 geocoding: provider (`nominatim` only), public Nominatim base URL, shared request throttle interval and timeout; follows public-instance policy (descriptive UA, ~1 req/s, no bulk geocoding) |
 | `CRAWLER_TIMEOUT_SECONDS`, `CRAWLER_MAX_BYTES`, `CRAWLER_MAX_PAGES_PER_DOMAIN`, `CRAWLER_MAX_DEPTH`, `CRAWLER_MAX_REDIRECTS`, `CRAWLER_MAX_RETRIES`, `CRAWLER_RETRY_BACKOFF_SECONDS`, `CRAWLER_MAX_CONCURRENCY_PER_DOMAIN`, `CRAWLER_PER_DOMAIN_DELAY_SECONDS`, `CRAWLER_RESPECT_ROBOTS_TXT` | `12`, `1500000`, `6`, `2`, `4`, `2`, `1.5`, `2`, `1.0`, `true` | Phase 4 website crawler limits (timeout, response size, pages, depth, redirects, retries/backoff, per-domain concurrency/spacing, robots.txt) |
 | `CRAWLER_ENABLE_PLAYWRIGHT`, `CRAWLER_PLAYWRIGHT_TIMEOUT_MS` | `false`, `15000` | Reserved Playwright rendering settings; not active |
 | `DISCOVERY_DEFAULT_ENRICH_WEBSITES`, `DISCOVERY_ENRICHMENT_LIMIT`, `ENABLE_FIXTURE_SOURCE`, `FIXTURE_SOURCE_FILE` | `true`, `0`, `false`, `/app/fixtures/discovery_fixture.json` | Phase 3/4 settings; `DISCOVERY_DEFAULT_ENRICH_WEBSITES` is the fallback when a run sends no `enrich_websites` option; `DISCOVERY_ENRICHMENT_LIMIT` caps enriched companies per run (`0` = unlimited); `ENABLE_FIXTURE_SOURCE` enables the synthetic test-only fixture adapter (keep `false` in normal use) |
 | `BACKEND_PORT`, `FRONTEND_PORT` | `8000`, `3000` | Host port mapping |
-| `VITE_API_BASE_URL`, `VITE_MAP_STYLE_URL` | `/api`, OpenFreeMap Liberty style | Frontend build-time variables; map style is used from Phase 5 |
+| `VITE_API_BASE_URL`, `VITE_MAP_STYLE_URL` | `/api`, `https://tiles.openfreemap.org/styles/liberty` | Frontend build-time variables: API base path and MapLibre style URL (OpenFreeMap Liberty by default; style, sprites, fonts and tiles load in the browser) |
 
 Notes:
 
 - **Never commit real secrets.** `.env` is local-only.
 - `MAX_PAGE_SIZE` (default `200`) and `EXPORT_MAX_ROWS` (default `50000`) exist as backend settings in `backend/app/core/config.py` but are not wired through `docker-compose.yml` or `.env.example`.
-- The backend and worker environment blocks in `docker-compose.yml` share the Phase 3–5 discovery/APR/crawler variables; restart both `backend` and `worker` after changing discovery settings or code.
+- The backend and worker environment blocks in `docker-compose.yml` share the discovery/APR/crawler/geocoder variables; restart both `backend` and `worker` after changing discovery settings or backend code. `VITE_*` variables are baked into the frontend image at build time, so rebuild the frontend after changing them.
 
 ---
 
@@ -200,7 +202,9 @@ Data is stored in `.local-data/postgres` and `.local-data/redis` inside the repo
 
 Seeding creates/updates the 7 built-in sources: OpenStreetMap, Official company website, APR - Serbian Business Registers Agency, Public business directory, Manual entry, CSV/JSON import, and Test fixture (tests/E2E only).
 
-District polygons are seeded only if `backend/app/seed_data/novi_sad_districts.geojson` exists. That file is not shipped yet, so the districts table starts empty; add the GeoJSON and re-run `scripts\dev.cmd seed` to enable district assignment and filtering.
+District polygons come from the shipped `backend/app/seed_data/novi_sad_districts.geojson`: **31 real Novi Sad district boundaries** from OpenStreetMap via Nominatim (ODbL 1.0). Seeding normalises each geometry in PostGIS to a valid SRID 4326 `MultiPolygon` (`ST_MakeValid`, polygon extraction, `ST_Multi`) and upserts districts by `(name, city)`, refreshing existing boundaries; re-running creates no duplicates. Company coordinates are assigned to the smallest containing district for the company's city.
+
+Migration `5a7d3c9e1b42` adds geocoding metadata to companies (`normalized_address`, `geocoding_provider`, `geocoded_at`); the `geocoding_cache` table is part of the initial schema. Existing data is preserved when upgrading.
 
 Useful commands:
 
@@ -254,12 +258,12 @@ cd frontend
 npx vitest run
 ```
 
-Status at the end of Phase 4:
+Status at the end of Phase 5:
 
-- Backend: **193 tests passed** (the only warning is a third-party Starlette/httpx deprecation notice).
-- Frontend: **48 tests in 8 files passed** (formatting, badges including enrichment/discovery status badges, pagination, create-company modal, companies page, Discovery Center with enrichment progress/options, WebsiteEnrichmentCard); `tsc --noEmit` and `vite build` pass. On machines with limited memory, run `npx vitest run --maxWorkers=1`.
+- Backend: **207 tests passed, 2 warnings** (third-party Starlette/httpx deprecation notices only).
+- Frontend: **77 tests in 11 files passed** (formatting, query including map URL/filter helpers, badges including enrichment/discovery/accuracy, pagination, create-company modal, companies page including map links, Discovery Center with enrichment progress/options, WebsiteEnrichmentCard, MapView, MapPage, CompanyLocationCard); `npx tsc --noEmit` and `npx vite build` pass. On machines with limited memory, run `npx vitest run --maxWorkers=1`.
 
-Backend coverage spans companies CRUD and validation, filters/search/sort/pagination, contacts, duplicate detection and merge/dismiss, sources/districts, CSV/XLSX export, classification, normalization, quality scoring, geo helpers, security URL guards, health, Phase 3 discovery (Overpass query/parsing, mock-based polite HTTP fetching/retries/content validation, APR filtering, fixture and directory adapters, registry metadata, run lifecycle, failure isolation/retry, cancellation, validation and queue failures), and Phase 4 website extraction (crawler/SSRF/robots/redirect/size/retry/politeness tests, extraction and social parsing, identity matching, enrichment job lifecycle, validation/conflict/queue errors, cancellation, human-decision protection, discovery enrichment/progress/limit/retry integration). Phase 3 and Phase 4 tests use `respx` mocks and synthetic fixtures only; no test crawls a real website or contacts live Overpass/APR endpoints.
+Backend coverage spans companies CRUD and validation, filters/search/sort/pagination, contacts, duplicate detection and merge/dismiss, sources/districts, CSV/XLSX export, classification, normalization, quality scoring, geo helpers, security URL guards, health, Phase 3 discovery (Overpass query/parsing, mock-based polite HTTP fetching/retries/content validation, APR filtering, fixture and directory adapters, registry metadata, run lifecycle, failure isolation/retry, cancellation, validation and queue failures), Phase 4 website extraction (crawler/SSRF/robots/redirect/size/retry/politeness tests, extraction and social parsing, identity matching, enrichment job lifecycle, validation/conflict/queue errors, cancellation, human-decision protection, discovery enrichment/progress/limit/retry integration), and Phase 5 geographic features (query building, conservative accuracy classification, throttle, provider configuration/SSRF validation, Nominatim client parsing and strict JSON/content-type/size/redirect errors, database caching, manual location protection/overwrite, address-change invalidation, metadata/district/history/quality updates, 31 real OSM district seeding/GeoJSON/counts/filtering, map point and bounding-box validation, and 38-column export headers). Phase 3–5 tests use `respx` mocks and synthetic fixtures only; no test crawls a real website, contacts live Nominatim/Overpass/APR endpoints, or loads live map tiles.
 
 ---
 
@@ -267,22 +271,22 @@ Backend coverage spans companies CRUD and validation, filters/search/sort/pagina
 
 - Base URL through the frontend proxy: `http://localhost:3000/api` (direct backend: `http://localhost:8000/api`).
 - Interactive docs: http://localhost:8000/docs.
-- Errors always use the shape `{"error": {"code": "...", "message": "...", "details": ...}}` with codes such as `validation_error` (422), `not_found` (404), `conflict` (409), `bad_request` (400), `source_unavailable` (503), `queue_unavailable` (503), `internal_error` (500).
+- Errors always use the shape `{"error": {"code": "...", "message": "...", "details": ...}}` with codes such as `validation_error`/`address_required`/`geocoding_no_result` (422), `not_found` (404), `conflict`/`location_manual_override` (409), `bad_request` (400), `geocoder_invalid_response` (502), `geocoder_unavailable`/`source_unavailable`/`queue_unavailable` (503), `configuration_error` (500), `internal_error` (500).
 
 Main endpoint groups:
 
 | Group | Endpoints |
 | --- | --- |
 | Health | `GET /api/health` |
-| Companies | `GET/POST /api/companies`, `GET /api/companies/map`, `GET/PATCH/DELETE /api/companies/{id}`, `POST /api/companies/{id}/verify`, `POST /api/companies/{id}/merge` |
+| Companies | `GET/POST /api/companies`, `GET /api/companies/map`, `GET/PATCH/DELETE /api/companies/{id}`, `POST /api/companies/{id}/verify`, `POST /api/companies/{id}/geocode`, `POST /api/companies/{id}/merge` |
 | Contacts | `GET/POST /api/companies/{id}/contacts`, `PATCH/DELETE /api/contacts/{id}` |
 | Duplicates | `GET /api/duplicates`, `GET /api/duplicates/{id}`, `POST /api/duplicates/{id}/merge`, `POST /api/duplicates/{id}/dismiss` |
-| Sources & districts | `GET /api/sources`, `GET /api/districts` |
+| Sources & districts | `GET /api/sources`, `GET /api/districts`, `GET /api/districts/geojson` |
 | Discovery | `GET /api/discovery/sources`, `POST /api/discovery/runs`, `GET /api/discovery/runs`, `GET /api/discovery/runs/{id}`, `POST /api/discovery/runs/{id}/retry`, `POST /api/discovery/runs/{id}/cancel` |
 | Website enrichment | `POST /api/companies/{id}/website-enrichment`, `GET /api/companies/{id}/website-enrichment`, `GET /api/companies/{id}/website-enrichment/{job_id}` |
 | Export | `GET /api/export/companies.csv`, `GET /api/export/companies.xlsx` (same filters as the directory, or `ids=...` for a selection) |
 
-See [docs/phase-2.md](docs/phase-2.md) for the full Phase 2 API reference, query parameters, business rules and export format, [docs/phase-3.md](docs/phase-3.md) for the discovery API, run lifecycle, ingestion rules and tests, and [docs/phase-4.md](docs/phase-4.md) for the website enrichment API, crawler security, extraction/identity rules, discovery integration and tests.
+See [docs/phase-2.md](docs/phase-2.md) for the full Phase 2 API reference, query parameters, business rules and export format, [docs/phase-3.md](docs/phase-3.md) for the discovery API, run lifecycle, ingestion rules and tests, [docs/phase-4.md](docs/phase-4.md) for the website enrichment API, crawler security, extraction/identity rules, discovery integration and tests, and [docs/phase-5.md](docs/phase-5.md) for geocoding policy/accuracy, district/PostGIS rules, map APIs/UI, migration, configuration and tests.
 
 ---
 
@@ -294,7 +298,7 @@ The Sources page and `GET /api/sources` list the seven built-in sources. The Dis
 | --- | --- | --- | --- | --- |
 | Manual entry | `manual` | high | Default attribution for companies and contacts created through the UI or API | Same |
 | Official company website | `website` | high | Phase 4 website crawl/extraction source: new website contacts are attributed to this source with the exact page URL (`source_record_id=domain`); identity-matched companies also get a `CompanySource` link | Same |
-| OpenStreetMap | `osm` | high | Phase 3 Overpass discovery adapter (keyless public endpoints, polite pacing/retries) | Same, plus Phase 5 map integration |
+| OpenStreetMap | `osm` | high | Phase 5 map and district role: Overpass discovery adapter (keyless public endpoints, polite pacing/retries) plus the shipped source of 31 Novi Sad district boundaries (via Nominatim, ODbL 1.0) | Same |
 | APR - Serbian Business Registers Agency | `apr` | high | Phase 3 adapter reads the official keyless monthly open-data JSON snapshot (no scraping) and keeps active target-city companies by KD 2010 activity code | Same; touched companies can be enriched from their official website in Phase 4 |
 | Public business directory | `directory` | medium | Placeholder adapter: always unavailable, no scraping | Only adapters with permitted public access |
 | CSV/JSON import | `import` | medium | Catalog only | Phase 6 CSV/JSON import |
@@ -311,7 +315,7 @@ Only public, permitted sources are integrated. Every company keeps a provenance 
 - `GET /api/export/companies.csv` — UTF-8 with BOM (`EF BB BF`), comma-separated, quoted where needed, UTC ISO timestamps.
 - `GET /api/export/companies.xlsx` — single `Companies` sheet via openpyxl, frozen header row, adjusted column widths.
 - Both accept the directory filters plus optional `ids=1,2,3`. `ids` is combined with the active filters (intersection), so the UI can export either the current filtered result or only the checked rows from it; results keep the chosen sort order. Empty results are still exported as a header-only file.
-- 35 columns from `company_id` through `updated_at`, including category/classification details, website, registration/tax numbers, address, district, coordinates, primary and all active contacts, sources, verification status, quality score, review flags and timestamps.
+- 38 columns from `company_id` through `updated_at`, including category/classification details, website, registration/tax numbers, address, district, coordinates, `location_source`, `normalized_address`, `geocoding_provider`, `geocoded_at`, primary and all active contacts, sources, verification status, quality score, review flags and timestamps.
 - Max 50,000 rows per export. Response headers: `Content-Disposition`, `X-Export-Rows`, `X-Export-Total`, `X-Export-Limited`.
 - In the UI, use **Export CSV / Export XLSX** for the current filtered result, or select rows with the checkboxes to export only the selection.
 
@@ -326,6 +330,7 @@ Only public, permitted sources are integrated. Every company keeps a provenance 
 - **Classification:** rule-based keyword/tag scoring into `it`, `logistics`, `other` or `uncertain`, with a confidence score and recorded signals. Setting a category manually pins it via `manual_fields`.
 - **Quality score (0–100):** transparent weighted breakdown stored on each company — name (10), category (15), website (10), email status (15), phone status (10), address (10), location accuracy (15), source coverage (10), recency (5). It measures completeness and signal quality; **it is not proof that a company or its contacts were verified.**
 - **Manual edits:** fields edited manually are recorded in `manual_fields` so future automated enrichment will not overwrite them; every change is written to the verification history.
+- **Geocoding and location:** addresses are geocoded on demand through the public Nominatim instance with a descriptive User-Agent, in-process throttling, strict JSON response validation and a database cache. Results are never classified `exact`: building/POI matches are `building`, road matches `street`, broad places `approximate`, unrecognised types `unknown`. The provider's display name, provider name and UTC timestamp are stored on the company. Manually corrected locations (`location_source=manual` or location keys in `manual_fields`) are protected: geocoding returns `409 location_manual_override` until the caller explicitly sends `overwrite_manual=true`. Changing a stored address clears `normalized_address`, `geocoding_provider`, `geocoded_at` and stale geocoder-derived coordinates unless the location is manually protected. Districts are assigned from coordinates through PostGIS containment against the seeded OSM polygons (smallest containing district for the company's city).
 - **Verification:** setting `verified` or `invalid` clears `needs_review`; setting `needs_review` flags the record with a reason. Every verification action is timestamped and stored in history.
 - **Duplicate detection:** registration numbers and non-generic website domains trigger an automatic match on create (HTTP 409 unless `allow_duplicate=true` is sent). Exact/very similar names or shared contacts/locations require supporting signals for an automatic match; otherwise a pending `DuplicateCandidate` is created and the company is flagged `needs_review`. Merging consolidates contacts, sources, and missing non-manual fields into the kept company and archives the other (hidden from the directory, read-only, still readable by id). Dismissing keeps both active. The match score is a heuristic, not proof.
 
@@ -363,14 +368,17 @@ See [docs/phase-4.md](docs/phase-4.md) for the full API, crawler security rules,
 ## Known limitations
 
 - Single local user, no authentication or authorization; do not expose the stack to untrusted networks as-is.
-- Geocoding/map UI (Phase 5), CSV/JSON import (Phase 6) and analytics (Phase 7) are not implemented yet (see roadmap).
+- CSV/JSON import (Phase 6) and analytics (Phase 7) are not implemented yet (see roadmap).
 - Discovery uses public best-effort sources: Overpass coverage/tags and APR monthly data can be incomplete or temporarily unavailable (for example HTTP 502), and APR has no street address, contacts or coordinates. Discovery-created companies start as `discovered` and need review or website enrichment.
 - Website crawling reads server-rendered HTML only (Playwright is not active), is limited to each company's own site and bounded page/depth limits, and respects robots.txt; sites that block crawlers, time out or return non-HTML simply fail or skip pages with safe warnings.
 - Identity matching and social-profile association are heuristic; review evidence/warnings and anything marked `needs_review`. Website extraction never marks contacts `verified`.
 - Discovery enrichment runs inline in the worker and does not automatically retry failed enrichment jobs; rescan manually from the company page.
 - The public business directory adapter is only a placeholder; the fixture adapter is synthetic and disabled by default.
 - Discovery runs are manual (no scheduler); retry only re-queues failed source steps and unfinished enrichment links of one run.
-- No district GeoJSON is shipped, so district seeding/assignment/filtering stays empty until the file is added.
+- Geocoding is on-demand only (company profile or API), uses the public Nominatim instance under its usage policy (descriptive User-Agent, ~1 request/second, no bulk geocoding) and is throttled in-process only; discovery and imports do not geocode automatically and failed geocoding requests are not retried in a queue.
+- Geocoded coordinates are conservative (`building`, `street`, `approximate` or `unknown`, never `exact`); street/approximate/unknown markers are hollow and should not be treated as door locations. The provider-normalized address and cache entries do not expire automatically; clear cache rows manually for a fresh lookup.
+- The map needs browser network access to OpenFreeMap/OpenStreetMap style, tiles, sprites and fonts and WebGL support. The map UI caps results at 5,000 points (with a truncation notice), filters by form filters rather than viewport bbox, and has no district drawing/editing, click-to-set-location, routing, autocomplete, reverse geocoding or batch geocoding.
+- District boundaries are static seeded OSM data (31 Novi Sad districts); assignment uses the smallest containing polygon for the company's city and is re-evaluated on location changes only.
 - Search is a case-insensitive substring match across several fields, not full-text ranking.
 - Deduplication is heuristic and bounded candidate matching; review merge results for important records.
 - The frontend is a static build inside its image; frontend code changes require an image rebuild.
@@ -395,6 +403,12 @@ See [docs/phase-4.md](docs/phase-4.md) for the full API, crawler security rules,
 | Website scan returns `409 conflict` | Another scan for the company is still queued/running; wait for it to finish (the card polls automatically). |
 | Website scan shows `503 queue_unavailable` or stays queued | Make sure `redis` and `worker` are healthy and restarted with the current code (`scripts\dev.cmd ps`, `scripts\dev.cmd logs worker`); the job is marked failed when dispatch fails. |
 | Website scan fails with HTTP/content-type/robots/timeout errors | The site may block crawlers, be temporarily down, return non-HTML or exceed size/redirect limits. Check the job warnings/error and retry later; the crawler does not bypass robots.txt or protections. |
+| Map is blank, tiles do not load or shows "Interactive map unavailable" | The browser needs access to `https://tiles.openfreemap.org` (style, tiles, sprites, fonts) and WebGL. Check the browser network/console, `VITE_MAP_STYLE_URL` in `.env`, and rebuild/recreate the frontend (`docker compose build frontend`, `docker compose up -d --no-deps frontend`) after changing it. |
+| Geocode returns `422 validation_error` with `address_required` or `geocoding_no_result` | Add a stored address or enter one in the request; if Nominatim returns no match, check spelling/city (results are limited to the configured country) and try a more complete address. |
+| Geocode returns `409 conflict` with `location_manual_override` | The location is manually protected (`location_source=manual` or location keys in `manual_fields`). Use **Overwrite manual location** in the profile card or send `overwrite_manual: true` if overwriting is intended. |
+| Geocode returns `502 geocoder_invalid_response` or `503 geocoder_unavailable` | The provider returned non-JSON/invalid/redirected data (502) or timed out / HTTP 429 / 5xx (503). Check backend logs and Nominatim availability and retry later; HTML error pages are never parsed as JSON. |
+| Geocode returns `500 configuration_error` | Check `GEOCODER_PROVIDER=nominatim` and that `NOMINATIM_BASE_URL` is a public HTTPS base URL on a standard port (no credentials, localhost or private addresses), then restart `backend` and `worker`. |
+| Districts are missing or a company has no district | Run `scripts\dev.cmd seed` (or restart the backend) to upsert the 31 shipped OSM districts; district assignment requires the company city to match a seeded district city (`Novi Sad`) and coordinates inside a polygon. Re-seeding is idempotent. |
 | Want a clean database | Run `scripts\dev.cmd reset` (asks for confirmation; deletes `.local-data\postgres` and `.local-data\redis`), then `scripts\dev.cmd up`. |
 | Windows shell quirks | Use `cmd.exe` for `scripts\dev.cmd`; in PowerShell 5.1, native tools writing to stderr can surface as red `NativeCommandError` text even when the exit code is 0. |
 
@@ -405,8 +419,9 @@ See [docs/phase-4.md](docs/phase-4.md) for the full API, crawler security rules,
 - [docs/phase-2.md](docs/phase-2.md) — Phase 2 UI, API, data rules, export format, tests and limitations.
 - [docs/phase-3.md](docs/phase-3.md) — Phase 3 Discovery Center, discovery API, run lifecycle, adapters, ingestion pipeline, tests and limitations.
 - [docs/phase-4.md](docs/phase-4.md) — Phase 4 website crawler security, extraction/identity rules, enrichment job API, discovery integration, configuration, tests and limitations.
+- [docs/phase-5.md](docs/phase-5.md) — Phase 5 geocoding policy/accuracy, district/PostGIS rules, map API/UI, migration, configuration, tests and limitations.
 - [docs/discovery-adapters.md](docs/discovery-adapters.md) — discovery source adapter contract, polite HTTP client behavior and guide for adding a new adapter.
-- Roadmap: Phase 5 geographic features and map → Phase 6 advanced data management and import → Phase 7 polish and reliability. See `project-specification.txt` for the full requirements.
+- Roadmap: Phase 6 advanced data management and import → Phase 7 polish and reliability. See `project-specification.txt` for the full requirements.
 
 ## License
 

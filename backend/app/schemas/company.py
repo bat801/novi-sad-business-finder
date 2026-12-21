@@ -40,6 +40,26 @@ class DistrictRead(APIModel):
     company_count: int = 0
 
 
+class DistrictFeatureProperties(APIModel):
+    id: int
+    name: str
+    city: str
+    boundary_source: str | None = None
+    company_count: int = 0
+
+
+class DistrictFeature(APIModel):
+    type: str = "Feature"
+    id: int
+    properties: DistrictFeatureProperties
+    geometry: dict[str, Any]
+
+
+class DistrictFeatureCollection(APIModel):
+    type: str = "FeatureCollection"
+    features: list[DistrictFeature] = Field(default_factory=list)
+
+
 # --- Contacts ---------------------------------------------------------------
 
 
@@ -132,6 +152,9 @@ class _CompanyFields(APIModel):
     longitude: float | None = None
     location_accuracy: str
     location_source: str | None = None
+    normalized_address: str | None = None
+    geocoding_provider: str | None = None
+    geocoded_at: datetime | None = None
     discovery_status: str
     data_quality_score: float
     verification_status: str
@@ -172,6 +195,7 @@ class CompanyMapPoint(APIModel):
     category_label: str
     latitude: float
     longitude: float
+    location_accuracy: str = "unknown"
     district_id: int | None = None
     district_name: str | None = None
     address: str | None = None
@@ -246,6 +270,11 @@ class VerifyCompanyRequest(APIModel):
     verification_status: VerificationStatus
     note: str | None = Field(default=None, max_length=2000)
     verification_source: str | None = Field(default=None, max_length=100)
+
+
+class GeocodeCompanyRequest(APIModel):
+    address: str | None = Field(default=None, max_length=1000)
+    overwrite_manual: bool = False
 
 
 class MergeCompanyRequest(APIModel):

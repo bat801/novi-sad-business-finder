@@ -36,6 +36,7 @@ import {
   formatPercentScore,
   formatScore,
   humanizeFieldName,
+  locationSourceLabel,
 } from "@/lib/format";
 import type { CompanyDetail, ContactRead, DuplicateCandidate } from "@/types";
 import { Badge } from "@/components/ui/Badge";
@@ -60,6 +61,7 @@ import {
 } from "@/components/StatusBadges";
 import { Banner, EmptyState, ErrorBanner, ErrorState, LoadingState } from "@/components/States";
 import { EditCompanyModal } from "@/components/modals/EditCompanyModal";
+import { CompanyLocationCard } from "@/components/CompanyLocationCard";
 import { VerifyCompanyModal } from "@/components/modals/VerifyCompanyModal";
 import { ContactModal } from "@/components/modals/ContactModal";
 import { WebsiteEnrichmentCard } from "@/components/WebsiteEnrichmentCard";
@@ -434,7 +436,7 @@ export function CompanyDetailPage() {
                   )}
                 </DetailItem>
                 <DetailItem label="Location source">
-                  {company.location_source ?? "—"}
+                  {locationSourceLabel(company.location_source)}
                   {company.location_accuracy !== "unknown" && !company.location_source && (
                     <span className="text-muted-foreground"> {accuracyLabel(company.location_accuracy)}</span>
                   )}
@@ -494,6 +496,8 @@ export function CompanyDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <CompanyLocationCard company={company} readOnly={isMerged} />
 
           {!isMerged && (
             <WebsiteEnrichmentCard companyId={company.id} companyWebsite={company.website} />

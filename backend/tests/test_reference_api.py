@@ -77,3 +77,79 @@ def test_districts_list_and_company_assignment(client):
 
     districts = client.get("/api/districts").json()
     assert districts[0]["company_count"] == 1
+
+    geojson = client.get("/api/districts/geojson")
+    assert geojson.status_code == 200
+    collection = geojson.json()
+    assert collection["type"] == "FeatureCollection"
+    assert len(collection["features"]) == 1
+    feature = collection["features"][0]
+    assert feature["type"] == "Feature"
+    assert feature["id"] == district_id
+    assert feature["properties"]["id"] == district_id
+    assert feature["properties"]["name"] == "Centar"
+    assert feature["properties"]["city"] == "Novi Sad"
+    assert feature["properties"]["boundary_source"] == "test fixture"
+    assert feature["properties"]["company_count"] == 1
+    assert feature["geometry"]["type"] == "MultiPolygon"
+    assert feature["geometry"]["coordinates"]
+
+
+def test_seed_districts_loads_real_osm_boundaries_and_geojson(client):
+    from sqlalchemy import func, select, text
+
+    from app.db import seed as seed_module
+
+    with SessionLocal() as session:
+        created = seed_module.seed_districts(session)
+        assert created == 31
+        # Re-running refreshes existing rows without duplicating them.
+        assert seed_module.seed_districts(session) == 0
+        assert session.scalar(select(func.count()).select_from(District)) == 31
+        valid = session.scalar(
+            text(
+                "SELECT count(*) FROM districts WHERE geographic_boundary IS NOT NULL "
+                "AND ST_IsValid(geographic_boundary) "
+                "AND GeometryType(geographic_boundary) = 'MULTIPOLYGON' "
+                "AND ST_SRID(geographic_boundary) = 4326"
+            )
+        )
+        assert valid == 31
+        sources = session.scalars(select(District.boundary_source).distinct()).all()
+        assert sources == ["OpenStreetMap via Nominatim (ODbL 1.0)"]
+        names = set(session.scalars(select(District.name)).all())
+        assert {"Liman", "Telep", "Podbara", "Veternik", "Petrovaradin"} <= names
+
+    geojson = client.get("/api/districts/geojson")
+    assert geojson.status_code == 200
+    collection = geojson.json()
+    assert len(collection["features"]) == 31
+    assert all(feature["geometry"]["type"] == "MultiPolygon" for feature in collection["features"])
+    assert all(feature["geometry"]["coordinates"] for feature in collection["features"])
+    assert all(feature["properties"]["company_count"] == 0 for feature in collection["features"])
+
+    # A company placed on the surface of a seeded polygon receives a district,
+    # appears in district filtering and is counted in the GeoJSON feed.
+    with SessionLocal() as session:
+        name, lat, lon = session.execute(
+            text(
+                "SELECT name, ST_Y(ST_PointOnSurface(geographic_boundary)), "
+                "ST_X(ST_PointOnSurface(geographic_boundary)) "
+                "FROM districts ORDER BY name LIMIT 1"
+            )
+        ).one()
+    created_company = client.post(
+        "/api/companies",
+        json={"name": "Firma u naselju", "latitude": lat, "longitude": lon},
+    ).json()
+    assert created_company["district_id"] is not None
+    district_id = created_company["district_id"]
+    filtered = client.get(f"/api/companies?district_id={district_id}").json()
+    assert filtered["total"] == 1
+    assert filtered["items"][0]["id"] == created_company["id"]
+
+    features = client.get("/api/districts/geojson").json()["features"]
+    counted = next(feature for feature in features if feature["properties"]["id"] == district_id)
+    assert counted["properties"]["company_count"] == 1
+    assert sum(feature["properties"]["company_count"] for feature in features) == 1
+    assert name

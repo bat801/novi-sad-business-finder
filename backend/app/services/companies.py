@@ -700,9 +700,42 @@ def update_company(session: Session, company: Company, payload: CompanyUpdate) -
 
     if "address" in fields:
         new_address = clean_text(payload.address, max_length=1000)
-        changed |= _update_manual_field_if_changed(
+        address_changed = _update_manual_field_if_changed(
             session, company, "address", company.address, new_address, note=note
         )
+        if address_changed:
+            changed = True
+            company.normalized_address = None
+            company.geocoding_provider = None
+            company.geocoded_at = None
+            location_manual = bool(
+                {
+                    "location",
+                    "latitude",
+                    "longitude",
+                    "location_accuracy",
+                    "location_source",
+                }
+                & set(company.manual_fields or [])
+            ) or company.location_source == "manual"
+            if (
+                not location_manual
+                and (company.location_source or "").startswith("geocoder:")
+                and company.latitude is not None
+                and company.longitude is not None
+            ):
+                old_location = f"{company.latitude},{company.longitude}"
+                clear_company_location(company)
+                record_history(
+                    session,
+                    company,
+                    "location",
+                    old_location,
+                    None,
+                    source="manual",
+                    note="Location cleared after address change; geocode again when ready",
+                )
+                location_changed = True
 
     if "city" in fields and payload.city is not None:
         new_city = clean_text(payload.city, max_length=200) or settings.target_city

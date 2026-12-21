@@ -51,6 +51,11 @@ def set_company_location(
         company.location_accuracy = LocationAccuracy.APPROXIMATE.value
     if source is not None:
         company.location_source = source
+    # Any new point makes previous geocoding provenance stale; the geocoding
+    # service sets fresh metadata right after calling this helper.
+    company.normalized_address = None
+    company.geocoding_provider = None
+    company.geocoded_at = None
 
 
 def clear_company_location(company: Company) -> None:
@@ -59,6 +64,9 @@ def clear_company_location(company: Company) -> None:
     company.location = None
     company.location_accuracy = LocationAccuracy.UNKNOWN.value
     company.location_source = None
+    company.normalized_address = None
+    company.geocoding_provider = None
+    company.geocoded_at = None
 
 
 def assign_district_by_coordinates(session: Session, company: Company) -> District | None:

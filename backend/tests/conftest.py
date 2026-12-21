@@ -66,6 +66,13 @@ os.environ["CRAWLER_RETRY_BACKOFF_SECONDS"] = "0"
 os.environ["CRAWLER_PER_DOMAIN_DELAY_SECONDS"] = "0"
 os.environ["CRAWLER_MAX_CONCURRENCY_PER_DOMAIN"] = "2"
 
+# Geocoder requests are always mocked in tests (respx); rate limiting is
+# disabled so tests stay fast.
+os.environ["GEOCODER_PROVIDER"] = "nominatim"
+os.environ["NOMINATIM_BASE_URL"] = "https://nominatim.test"
+os.environ["GEOCODER_RATE_LIMIT_SECONDS"] = "0"
+os.environ["GEOCODER_TIMEOUT_SECONDS"] = "3"
+
 
 def _ensure_test_database() -> None:
     admin_engine = create_engine(ADMIN_DATABASE_URL, isolation_level="AUTOCOMMIT")

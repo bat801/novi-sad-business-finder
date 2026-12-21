@@ -109,6 +109,11 @@ class Company(Base, TimestampMixin):
     )
     location_accuracy: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
     location_source: Mapped[str | None] = mapped_column(String(64))
+    # Geocoding provenance: the provider-normalized form of ``address`` and the
+    # provider/timestamp of the last successful geocoding request.
+    normalized_address: Mapped[str | None] = mapped_column(String(1000))
+    geocoding_provider: Mapped[str | None] = mapped_column(String(64))
+    geocoded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     discovery_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="discovered", index=True

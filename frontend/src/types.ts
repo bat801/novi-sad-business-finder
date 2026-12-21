@@ -1,3 +1,5 @@
+import type { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
+
 export type Category = "it" | "logistics" | "other" | "uncertain";
 
 export type VerificationStatus =
@@ -102,6 +104,9 @@ export interface CompanySummary {
   longitude: number | null;
   location_accuracy: LocationAccuracy;
   location_source: string | null;
+  normalized_address: string | null;
+  geocoding_provider: string | null;
+  geocoded_at: string | null;
   discovery_status: string;
   data_quality_score: number;
   verification_status: VerificationStatus;
@@ -138,6 +143,7 @@ export interface CompanyMapPoint {
   category_label: string;
   latitude: number;
   longitude: number;
+  location_accuracy: LocationAccuracy;
   district_id: number | null;
   district_name: string | null;
   address: string | null;
@@ -184,6 +190,23 @@ export interface DistrictRead {
   has_boundary: boolean;
   company_count: number;
 }
+
+export interface DistrictFeatureProperties {
+  id: number;
+  name: string;
+  city: string;
+  boundary_source: string | null;
+  company_count: number;
+}
+
+export type DistrictGeometry = Polygon | MultiPolygon;
+
+export type DistrictFeature = Feature<DistrictGeometry, DistrictFeatureProperties>;
+
+export type DistrictFeatureCollection = FeatureCollection<
+  DistrictGeometry,
+  DistrictFeatureProperties
+>;
 
 export interface DuplicateReason {
   type: string;

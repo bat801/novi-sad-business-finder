@@ -76,15 +76,13 @@ export function Layout() {
   const primaryNav: NavItem[] = [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     { to: "/companies", label: "Companies", icon: Building2 },
+    { to: "/map", label: "Map view", icon: MapIcon },
     { to: "/discovery", label: "Discovery center", icon: MapPin },
     { to: "/duplicates", label: "Duplicates", icon: Copy, badge: pendingCount },
     { to: "/sources", label: "Sources", icon: Database },
   ];
 
-  const plannedNav: PlannedItem[] = [
-    { label: "Map view", phase: "Phase 5", icon: MapIcon },
-    { label: "Import data", phase: "Phase 6", icon: Upload },
-  ];
+  const plannedNav: PlannedItem[] = [{ label: "Import data", phase: "Phase 6", icon: Upload }];
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });

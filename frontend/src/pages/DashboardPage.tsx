@@ -9,6 +9,7 @@ import {
   Database,
   Globe,
   Mail,
+  MapPin,
   Phone,
   Plus,
   ShieldCheck,
@@ -31,6 +32,7 @@ interface DashboardData {
   withEmail: number;
   withPhone: number;
   withWebsite: number;
+  mapped: number;
   highQuality: number;
   mediumQuality: number;
   needsReview: number;
@@ -56,6 +58,7 @@ async function fetchDashboard(): Promise<DashboardData> {
     withWebsite,
     min50,
     highQuality,
+    mapped,
     needsReview,
     pending,
     sources,
@@ -69,6 +72,7 @@ async function fetchDashboard(): Promise<DashboardData> {
     countCompanies("has_website=true"),
     countCompanies("min_quality=50"),
     countCompanies("min_quality=75"),
+    countCompanies("has_location=true"),
     countCompanies("needs_review=true"),
     apiFetch<DuplicateCandidate[]>("/duplicates?status=pending"),
     apiFetch<SourceRead[]>("/sources"),
@@ -81,6 +85,7 @@ async function fetchDashboard(): Promise<DashboardData> {
     withEmail,
     withPhone,
     withWebsite,
+    mapped,
     highQuality,
     mediumQuality: Math.max(0, min50 - highQuality),
     needsReview,
@@ -184,7 +189,7 @@ export function DashboardPage() {
         />
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         <StatCard
           label="Total companies"
           value={data.total}
@@ -230,6 +235,14 @@ export function DashboardPage() {
           hint="Useful for enrichment"
           to="/companies?has_website=true"
           icon={<Globe className="h-4 w-4" />}
+        />
+        <StatCard
+          label="With map location"
+          value={data.mapped}
+          hint="Plotted on the map"
+          to="/map"
+          icon={<MapPin className="h-4 w-4" />}
+          tone="sky"
         />
         <StatCard
           label="High quality (75+)"

@@ -19,11 +19,13 @@ from app.schemas.company import (
     CompanyMapPoint,
     CompanySummary,
     CompanyUpdate,
+    GeocodeCompanyRequest,
     MapResponse,
     MergeCompanyRequest,
     VerifyCompanyRequest,
 )
 from app.services import companies as service
+from app.services import geocoding as geocoding_service
 from app.services.dedup import merge_companies
 
 router = APIRouter(prefix="/companies", tags=["companies"])
@@ -118,6 +120,18 @@ def verify_company_endpoint(
 ) -> CompanyDetail:
     company = service.get_company_detail(session, company_id)
     updated = service.verify_company(session, company, payload)
+    return CompanyDetail.model_validate(updated)
+
+
+@router.post("/{company_id}/geocode", response_model=CompanyDetail)
+def geocode_company_endpoint(
+    company_id: int,
+    payload: GeocodeCompanyRequest | None = None,
+    session: Session = Depends(get_db),
+) -> CompanyDetail:
+    """Geocode the company address through the configured provider."""
+    company = service.get_company_detail(session, company_id)
+    updated = geocoding_service.geocode_company(session, company, payload)
     return CompanyDetail.model_validate(updated)
 
 

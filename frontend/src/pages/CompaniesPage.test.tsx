@@ -28,6 +28,9 @@ const company: CompanySummary = {
   longitude: 19.8452,
   location_accuracy: "exact",
   location_source: "manual",
+  normalized_address: null,
+  geocoding_provider: null,
+  geocoded_at: null,
   discovery_status: "manual",
   data_quality_score: 72.5,
   verification_status: "unverified",
@@ -208,5 +211,19 @@ describe("CompaniesPage", () => {
     renderPage("/companies?category=logistics");
     expect(await screen.findByText("No companies match the current filters")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reset all filters" })).toBeInTheDocument();
+  });
+
+  it("links to the map view preserving filters and selects a company row", async () => {
+    renderPage("/companies?category=it&has_email=true");
+    await screen.findByRole("link", { name: "Alfa Softver DOO" });
+
+    const mapLink = screen.getByRole("link", { name: "View on map" });
+    expect(mapLink).toHaveAttribute("href", "/map?category=it&has_email=true");
+
+    const rowMapLink = screen.getByRole("link", { name: "Show Alfa Softver DOO on map" });
+    expect(rowMapLink).toHaveAttribute(
+      "href",
+      "/map?category=it&has_email=true&company=1",
+    );
   });
 });

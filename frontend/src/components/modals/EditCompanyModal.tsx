@@ -297,7 +297,10 @@ export function EditCompanyModal({ open, onClose, company }: EditCompanyModalPro
             </Field>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Clear both coordinates to remove the point and its district assignment.
+            Editing coordinates marks the location as manual and protects it from automatic
+            geocoding overwrites. Clear both coordinates to remove the point and its district
+            assignment. To geocode from the stored address instead, save without manual coordinates
+            and use &ldquo;Geocode address&rdquo; on the company profile.
           </p>
         </div>
 
