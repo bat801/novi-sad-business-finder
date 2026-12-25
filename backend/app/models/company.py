@@ -79,6 +79,9 @@ class Company(Base, TimestampMixin):
     __tablename__ = "companies"
     __table_args__ = (
         Index("ix_companies_location_gist", "location", postgresql_using="gist"),
+        Index("ix_companies_updated_at", "updated_at"),
+        Index("ix_companies_quality_score", "data_quality_score"),
+        Index("ix_companies_last_discovered_at", "last_discovered_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -238,6 +241,12 @@ class Contact(Base):
     __table_args__ = (
         UniqueConstraint(
             "company_id", "contact_type", "normalized_value", name="uq_contacts_company_type_value"
+        ),
+        Index(
+            "ix_contacts_company_type_status",
+            "company_id",
+            "contact_type",
+            "verification_status",
         ),
     )
 

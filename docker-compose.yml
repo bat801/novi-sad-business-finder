@@ -52,6 +52,7 @@ x-backend-env: &backend-env
   IMPORT_MAX_BYTES: ${IMPORT_MAX_BYTES:-5000000}
   IMPORT_MAX_ROWS: ${IMPORT_MAX_ROWS:-5000}
   IMPORT_MAX_COLUMNS: ${IMPORT_MAX_COLUMNS:-100}
+  MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-10000000}
 
 services:
   db:
@@ -84,6 +85,8 @@ services:
   backend:
     build:
       context: ./backend
+    init: true
+    stop_grace_period: 30s
     environment:
       <<: *backend-env
     volumes:
@@ -106,6 +109,8 @@ services:
   worker:
     build:
       context: ./backend
+    init: true
+    stop_grace_period: 30s
     environment:
       <<: *backend-env
     volumes:
@@ -132,6 +137,8 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
         VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-https://tiles.openfreemap.org/styles/liberty}
+    init: true
+    stop_grace_period: 10s
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     depends_on:

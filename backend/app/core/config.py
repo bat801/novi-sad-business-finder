@@ -99,6 +99,7 @@ class Settings(BaseSettings):
     import_max_bytes: int = 5_000_000
     import_max_rows: int = 5000
     import_max_columns: int = 100
+    max_request_bytes: int = 10_000_000
 
     @property
     def cors_origin_list(self) -> list[str]:

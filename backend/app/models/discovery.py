@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 
 class DiscoveryRun(Base, TimestampMixin):
     __tablename__ = "discovery_runs"
+    __table_args__ = (Index("ix_discovery_runs_created_at", "created_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     run_name: Mapped[str] = mapped_column(String(200), nullable=False)

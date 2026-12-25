@@ -4,7 +4,7 @@ A local, self-hosted B2B lead workspace for discovering IT and Transportation & 
 
 The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + Redis/Celery + React/Vite + MapLibre) and runs entirely in Docker Compose.
 
-> **Project status:** Phase 1 (Foundation), Phase 2 (Core Company Management), Phase 3 (Discovery Engine), Phase 4 (Website Contact Extraction), Phase 5 (Geographic Features) and Phase 6 (Advanced Data Management and Import) are implemented and tested. Phase 7 (analytics, polish and reliability) is **planned and not implemented yet**. Nothing in this repository fabricates companies or contacts: the workspace starts empty and only shows records you create, records imported from your own files, records collected from real public sources by discovery runs, or clearly synthetic fixture records when the test-only fixture source is explicitly enabled.
+> **Project status:** Phase 1 (Foundation), Phase 2 (Core Company Management), Phase 3 (Discovery Engine), Phase 4 (Website Contact Extraction), Phase 5 (Geographic Features), Phase 6 (Advanced Data Management and Import) and Phase 7 (Polish and Reliability) are implemented and tested. Nothing in this repository fabricates companies or contacts: the workspace starts empty and only shows records you create, records imported from your own files, records collected from real public sources by discovery runs, or clearly synthetic fixture records when the test-only fixture source is explicitly enabled.
 
 ---
 
@@ -18,7 +18,7 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 | 4 — Website Contact Extraction | Official website identification, robots-aware crawling, email/phone/social extraction, SSRF protection, enrichment jobs and discovery-run integration | Done |
 | 5 — Geographic Features | Geocoding (Nominatim), PostGIS queries, 31 seeded OSM district boundaries, interactive MapLibre map with clustering, location card and export metadata | Done |
 | 6 — Advanced Data Management | CSV/JSON/XLSX import with mapping, validation, preview, duplicate handling, history and error reports; safe merge/update rules; repeat discovery record refresh | Done |
-| 7 — Polish and Reliability | Dashboard analytics, UI polish, performance, expanded tests and deployment readiness | Planned |
+| 7 — Polish and Reliability | Dashboard analytics and charts, standardized errors/request IDs/logging, dependency health checks, performance indexes, UI polish, expanded tests and deployment readiness | Done |
 
 ### What works today
 
@@ -34,13 +34,13 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 - **Import** (`/import`): upload CSV, JSON or XLSX files (legacy CSV header auto-detected, manual mapping for all 20 target fields), choose merge (`create_or_merge`) or create-only mode, review validation errors, duplicate matches, planned changes, contacts to add and missing key fields in a dry-run preview, adjust the mapping without writing data, commit (repeatable and idempotent, per-row failure isolation, manual fields and verified/invalid records protected), browse import history, and download a UTF-8 CSV or JSON error report. Limits: 5 MB, 5,000 rows, 100 columns (configurable). No geocoding or website enrichment during import.
 - **Sources catalog** (`/sources`): 7 built-in sources with type, reliability level, description and current attribution counts.
 - **Export:** filtered or selected companies to CSV (UTF-8 BOM) and XLSX, 38 columns (including `normalized_address`, `geocoding_provider`, `geocoded_at`), capped at 50,000 rows.
-- **Dashboard** (`/`): counts by category, contact/website coverage, mapped companies with location (links to `/map`), quality tiers, needs-review and pending duplicates, recently updated companies.
-- **Health checks:** every container has a health check; the sidebar shows whether the API is reachable.
+- **Dashboard** (`/`): live analytics from actual database records — 12 KPI cards with drill-down links (total, IT, logistics, email, phone, website, verified, needs review, mapped, quality tiers, pending duplicates), Recharts charts for companies by category and district (including unassigned), contact-information completeness, 30-day discovery history totals/timeline and recent runs, recently updated companies, source catalog summary, quality-score explanation, empty-workspace guidance and refresh. Uses two dedicated analytics endpoints and isolates history errors from the summary.
+- **Health checks:** every container has a health check; `GET /api/health` returns `200 ok` only when PostgreSQL and Redis probes succeed and `503 degraded` otherwise, so unhealthy dependencies surface in container status and probes. The sidebar shows whether the API is reachable. Every API response includes `X-Request-ID`, errors use one JSON shape, and request logs are structured JSON.
 
 ### Not implemented yet
 
-- No dashboard analytics/charts or final reliability polish (Phase 7).
 - No authentication: the app is designed for a single local user and treats API requests as a local admin. The data model and API are structured so auth/roles can be added later.
+- No saved dashboard views, custom dashboard date-range picker, chart image/PDF export, analytics caching, application-level rate limiting, metrics/tracing or optional `/api/data-quality/*` endpoints.
 - No scheduled/periodic discovery runs: runs are started manually from the Discovery Center or API.
 - The public business directory adapter is an unavailable placeholder; nothing is scraped.
 - No JavaScript rendering for websites: Playwright settings exist but are disabled/not wired; only server-rendered HTML is crawled.
@@ -54,7 +54,7 @@ The project is built with a free, keyless stack (FastAPI + PostgreSQL/PostGIS + 
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 18, TypeScript, Vite 6, Tailwind CSS, TanStack Query 5, React Router 6, MapLibre GL JS 4, Lucide icons (Recharts is installed for Phase 7) |
+| Frontend | React 18, TypeScript, Vite 6, Tailwind CSS, TanStack Query 5, React Router 6, MapLibre GL JS 4, Recharts 2, Lucide icons |
 | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, pandas + openpyxl for exports, phonenumbers, httpx, BeautifulSoup4 (Playwright installed but not active) |
 | Database | PostgreSQL 16 with PostGIS 3.4 (`postgis/postgis:16-3.4`) |
 | Queue | Redis 7, Celery 5 |
@@ -88,7 +88,7 @@ Repository layout:
 ```
 backend/
   app/
-    api/          FastAPI routers (v1: companies incl. map/geocode, contacts, sources/districts incl. GeoJSON, export, imports, duplicates, discovery, website enrichment, health)
+    api/          FastAPI routers (v1: health, dashboard, companies incl. map/geocode, contacts, sources/districts incl. GeoJSON, export, imports, duplicates, discovery, website enrichment)
     core/         settings, error types, logging, SSRF URL guards
     crawler/      SSRF-safe polite fetcher, robots.txt handling, HTML contact extraction, identity/social matching, bounded crawler
     db/           SQLAlchemy session, idempotent seeding (7 sources, 31 OSM districts)
@@ -96,14 +96,14 @@ backend/
     models/       SQLAlchemy models and enum-like values (including ImportBatch, WebsiteEnrichmentJob and GeocodingCache)
     schemas/      Pydantic request/response schemas
     seed_data/    31 real Novi Sad district boundaries from OSM (GeoJSON, ODbL 1.0)
-    services/     company/contact/duplicate/export/quality/classification/normalization/geo/geocoding/discovery-run/website-enrichment logic and import parsing/validation/plans/batches
+    services/     company/contact/duplicate/export/quality/classification/normalization/geo/geocoding/discovery-run/website-enrichment/dashboard analytics logic and import parsing/validation/plans/batches
     workers/      Celery app and tasks (`ping`, `execute_discovery_run`, `execute_website_enrichment_job`)
   alembic/        database migrations
   tests/          pytest suite (uses a separate test database; external network calls are mocked)
   fixtures/       synthetic discovery fixture (`discovery_fixture.json`)
 frontend/
   src/
-    components/   layout, UI primitives, modals, badges, WebsiteEnrichmentCard, MapView, CompanyLocationCard
+    components/   layout with Suspense/ErrorBoundary, UI primitives, modals, badges, WebsiteEnrichmentCard, MapView, CompanyLocationCard
     hooks/        debounced value
     lib/          API client, React Query keys/invalidation, filter/map URL serialization, map GeoJSON/style helpers, formatting
     pages/        Dashboard, Companies, CompanyDetail, Map, Discovery, Duplicates, Sources, Import, NotFound
@@ -113,6 +113,7 @@ docs/
   phase-4.md            Phase 4 website crawling, extraction, enrichment jobs/API, discovery integration, tests and limitations
   phase-5.md            Phase 5 geocoding, district/PostGIS rules, map UI/API, migration, configuration, tests and limitations
   phase-6.md            Phase 6 import formats, mapping/validation, duplicate/merge rules, API, migration, config, tests and limitations
+  phase-7.md            Phase 7 dashboard analytics/API, reliability/logging/health, performance indexes, UI polish, deployment checklist, tests and limitations
   discovery-adapters.md Source adapter contract and guide for adding adapters
 scripts/
   dev.cmd         Windows helper for build/run/test/maintenance
@@ -186,14 +187,15 @@ Key variables:
 | `CRAWLER_ENABLE_PLAYWRIGHT`, `CRAWLER_PLAYWRIGHT_TIMEOUT_MS` | `false`, `15000` | Reserved Playwright rendering settings; not active |
 | `DISCOVERY_DEFAULT_ENRICH_WEBSITES`, `DISCOVERY_ENRICHMENT_LIMIT`, `ENABLE_FIXTURE_SOURCE`, `FIXTURE_SOURCE_FILE` | `true`, `0`, `false`, `/app/fixtures/discovery_fixture.json` | Phase 3/4 settings; `DISCOVERY_DEFAULT_ENRICH_WEBSITES` is the fallback when a run sends no `enrich_websites` option; `DISCOVERY_ENRICHMENT_LIMIT` caps enriched companies per run (`0` = unlimited); `ENABLE_FIXTURE_SOURCE` enables the synthetic test-only fixture adapter (keep `false` in normal use) |
 | `IMPORT_MAX_BYTES`, `IMPORT_MAX_ROWS`, `IMPORT_MAX_COLUMNS` | `5000000`, `5000`, `100` | Phase 6 import limits: maximum uploaded file size in bytes, data rows and header columns |
+| `MAX_REQUEST_BYTES` | `10000000` | Phase 7 API request body limit (effective limit is `max(MAX_REQUEST_BYTES, IMPORT_MAX_BYTES)` so import uploads are never blocked by a lower global cap); oversized `Content-Length` returns `413 payload_too_large` |
 | `BACKEND_PORT`, `FRONTEND_PORT` | `8000`, `3000` | Host port mapping |
 | `VITE_API_BASE_URL`, `VITE_MAP_STYLE_URL` | `/api`, `https://tiles.openfreemap.org/styles/liberty` | Frontend build-time variables: API base path and MapLibre style URL (OpenFreeMap Liberty by default; style, sprites, fonts and tiles load in the browser) |
 
 Notes:
 
 - **Never commit real secrets.** `.env` is local-only.
-- `MAX_PAGE_SIZE` (default `200`) and `EXPORT_MAX_ROWS` (default `50000`) exist as backend settings in `backend/app/core/config.py` but are not wired through `docker-compose.yml` or `.env.example`; the `IMPORT_MAX_*` limits are wired through both.
-- The backend and worker environment blocks in `docker-compose.yml` share the discovery/APR/crawler/geocoder/import variables; restart both `backend` and `worker` after changing discovery/import settings or backend code. `VITE_*` variables are baked into the frontend image at build time, so rebuild the frontend after changing them.
+- `MAX_PAGE_SIZE` (default `200`) and `EXPORT_MAX_ROWS` (default `50000`) exist as backend settings in `backend/app/core/config.py` but are not wired through `docker-compose.yml` or `.env.example`; the `IMPORT_MAX_*` and `MAX_REQUEST_BYTES` limits are wired through both.
+- The backend and worker environment blocks in `docker-compose.yml` share the discovery/APR/crawler/geocoder/import/request-limit variables; restart both `backend` and `worker` after changing these settings or backend code. `VITE_*` variables are baked into the frontend image at build time, so rebuild the frontend after changing them.
 
 ---
 
@@ -208,7 +210,7 @@ Seeding creates/updates the 7 built-in sources: OpenStreetMap, Official company 
 
 District polygons come from the shipped `backend/app/seed_data/novi_sad_districts.geojson`: **31 real Novi Sad district boundaries** from OpenStreetMap via Nominatim (ODbL 1.0). Seeding normalises each geometry in PostGIS to a valid SRID 4326 `MultiPolygon` (`ST_MakeValid`, polygon extraction, `ST_Multi`) and upserts districts by `(name, city)`, refreshing existing boundaries; re-running creates no duplicates. Company coordinates are assigned to the smallest containing district for the company's city.
 
-Migration `5a7d3c9e1b42` adds geocoding metadata to companies (`normalized_address`, `geocoding_provider`, `geocoded_at`); the `geocoding_cache` table is part of the initial schema. Migration `9f3b7d2e6a10` adds the `import_batches` table for import previews, results and history. Existing data is preserved when upgrading.
+Migration `5a7d3c9e1b42` adds geocoding metadata to companies (`normalized_address`, `geocoding_provider`, `geocoded_at`); the `geocoding_cache` table is part of the initial schema. Migration `9f3b7d2e6a10` adds the `import_batches` table for import previews, results and history. Migration `7c1e4a9b2d30` (Phase 7) adds performance indexes for company recency/quality/discovery dates, contact presence checks, discovery-run history and import-batch history (upgrade/downgrade round-trip verified). Existing data is preserved when upgrading.
 
 Useful commands:
 
@@ -262,12 +264,12 @@ cd frontend
 npx vitest run
 ```
 
-Status at the end of Phase 6:
+Status at the end of Phase 7:
 
-- Backend: **218 tests passed, 2 warnings** (third-party Starlette/httpx deprecation notices only).
-- Frontend: **79 tests in 12 files passed** (formatting, query including map URL/filter helpers, badges including enrichment/discovery/accuracy, pagination, create-company modal, companies page including map links, Discovery Center with enrichment progress/options, WebsiteEnrichmentCard, MapView, MapPage, CompanyLocationCard, ImportPage); `npx tsc --noEmit` and `npx vite build` pass. On machines with limited memory, run `npx vitest run --maxWorkers=1`.
+- Backend: **228 tests passed, 2 warnings** (third-party Starlette/httpx deprecation notices only).
+- Frontend: **84 tests in 14 files passed** (formatting, query including map URL/filter helpers, badges including enrichment/discovery/accuracy, pagination, create-company modal, companies page including map links, Discovery Center with enrichment progress/options, WebsiteEnrichmentCard, MapView, MapPage, CompanyLocationCard, ImportPage, DashboardPage and ErrorBoundary); `npx tsc --noEmit` and `npx vite build` pass. On machines with limited memory, run `npx vitest run --maxWorkers=1`.
 
-Backend coverage spans companies CRUD and validation, filters/search/sort/pagination, contacts, duplicate detection and merge/dismiss, sources/districts, CSV/XLSX export, classification, normalization, quality scoring, geo helpers, security URL guards, health, Phase 3 discovery (Overpass query/parsing, mock-based polite HTTP fetching/retries/content validation, APR filtering, fixture and directory adapters, registry metadata, run lifecycle, failure isolation/retry, cancellation, validation and queue failures, repeat discovery refresh), Phase 4 website extraction (crawler/SSRF/robots/redirect/size/retry/politeness tests, extraction and social parsing, identity matching, enrichment job lifecycle, validation/conflict/queue errors, cancellation, human-decision protection, discovery enrichment/progress/limit/retry integration), Phase 5 geographic features (query building, conservative accuracy classification, throttle, provider configuration/SSRF validation, Nominatim client parsing and strict JSON/content-type/size/redirect errors, database caching, manual location protection/overwrite, address-change invalidation, metadata/district/history/quality updates, 31 real OSM district seeding/GeoJSON/counts/filtering, map point and bounding-box validation, and 38-column export headers), and Phase 6 imports (legacy CSV preview/commit with contacts/quality/history, repeat imports updating existing records while preserving manual fields, protected company skipping, create-only duplicate flagging, JSON wrapper/auto-mapping/mapping patch, XLSX validation and CSV error report, missing-name blocking and within-file duplicates, upload limits/rejections, coordinate/category/contact validation details, import history pagination/errors, idempotent re-commit). Phase 3–6 tests use `respx` mocks, synthetic fixtures and generated files only; no test crawls a real website, contacts live Nominatim/Overpass/APR endpoints, or loads live map tiles.
+Backend coverage spans companies CRUD and validation, filters/search/sort/pagination, contacts, duplicate detection and merge/dismiss, sources/districts, CSV/XLSX export, classification, normalization, quality scoring, geo helpers, security URL guards, health, Phase 3 discovery (Overpass query/parsing, mock-based polite HTTP fetching/retries/content validation, APR filtering, fixture and directory adapters, registry metadata, run lifecycle, failure isolation/retry, cancellation, validation and queue failures, repeat discovery refresh), Phase 4 website extraction (crawler/SSRF/robots/redirect/size/retry/politeness tests, extraction and social parsing, identity matching, enrichment job lifecycle, validation/conflict/queue errors, cancellation, human-decision protection, discovery enrichment/progress/limit/retry integration), Phase 5 geographic features (query building, conservative accuracy classification, throttle, provider configuration/SSRF validation, Nominatim client parsing and strict JSON/content-type/size/redirect errors, database caching, manual location protection/overwrite, address-change invalidation, metadata/district/history/quality updates, 31 real OSM district seeding/GeoJSON/counts/filtering, map point and bounding-box validation, and 38-column export headers), and Phase 6 imports (legacy CSV preview/commit with contacts/quality/history, repeat imports updating existing records while preserving manual fields, protected company skipping, create-only duplicate flagging, JSON wrapper/auto-mapping/mapping patch, XLSX validation and CSV error report, missing-name blocking and within-file duplicates, upload limits/rejections, coordinate/category/contact validation details, import history pagination/errors, idempotent re-commit). Phase 3–6 tests use `respx` mocks, synthetic fixtures and generated files only; no test crawls a real website, contacts live Nominatim/Overpass/APR endpoints, or loads live map tiles. Phase 7 adds dashboard API tests (empty workspace, validation, active/merged/invalid-contact filtering, breakdowns, completeness, discovery timeline/totals/window/recent limits) and reliability tests (standard 405 with `Allow`, request ID generation/echoing, safe 500 with one structured log record, `413 payload_too_large`, degraded health on DB/Redis probe failures, JSON log fields), plus frontend tests for dashboard endpoint usage/filter links/charts/error isolation and the render ErrorBoundary (see [docs/phase-7.md](docs/phase-7.md)).
 
 ---
 
@@ -275,13 +277,15 @@ Backend coverage spans companies CRUD and validation, filters/search/sort/pagina
 
 - Base URL through the frontend proxy: `http://localhost:3000/api` (direct backend: `http://localhost:8000/api`).
 - Interactive docs: http://localhost:8000/docs.
-- Errors always use the shape `{"error": {"code": "...", "message": "...", "details": ...}}` with codes such as `validation_error`/`address_required`/`geocoding_no_result` (422), `not_found` (404), `conflict` (409, including `location_manual_override`), `bad_request` (400), `geocoder_invalid_response` (502), `geocoder_unavailable`/`source_unavailable`/`queue_unavailable` (503), `configuration_error` (500), `internal_error` (500).
+- Errors always use the shape `{"error": {"code": "...", "message": "...", "details": ...}}` for every HTTP error, including router 404/405 (`method_not_allowed` with `Allow`), validation `422 validation_error`, unhandled `500 internal_error` (safe message), and `413 payload_too_large`; domain codes include `address_required`/`geocoding_no_result` (422), `not_found` (404), `conflict` (409, including `location_manual_override`), `bad_request` (400), `geocoder_invalid_response` (502), `geocoder_unavailable`/`source_unavailable`/`queue_unavailable` (503), `configuration_error` (500), `internal_error` (500).
+- Every response includes an `X-Request-ID` header (echoed from the request or generated); `GET /api/health` returns `200` only when PostgreSQL and Redis probes succeed and `503` with `status: "degraded"` otherwise.
 
 Main endpoint groups:
 
 | Group | Endpoints |
 | --- | --- |
-| Health | `GET /api/health` |
+| Health | `GET /api/health` (`200 ok` / `503 degraded`) |
+| Dashboard | `GET /api/dashboard/summary`, `GET /api/dashboard/discovery-history` (`days` 1–365, default 30; `limit` 1–50, default 10) |
 | Companies | `GET/POST /api/companies`, `GET /api/companies/map`, `GET/PATCH/DELETE /api/companies/{id}`, `POST /api/companies/{id}/verify`, `POST /api/companies/{id}/geocode`, `POST /api/companies/{id}/merge` |
 | Contacts | `GET/POST /api/companies/{id}/contacts`, `PATCH/DELETE /api/contacts/{id}` |
 | Duplicates | `GET /api/duplicates`, `GET /api/duplicates/{id}`, `POST /api/duplicates/{id}/merge`, `POST /api/duplicates/{id}/dismiss` |
@@ -291,7 +295,7 @@ Main endpoint groups:
 | Import | `POST /api/imports/preview`, `GET /api/imports`, `GET /api/imports/{id}`, `PATCH /api/imports/{id}`, `POST /api/imports/{id}/commit`, `GET /api/imports/{id}/errors`, `GET /api/imports/{id}/errors.csv` |
 | Export | `GET /api/export/companies.csv`, `GET /api/export/companies.xlsx` (same filters as the directory, or `ids=...` for a selection) |
 
-See [docs/phase-2.md](docs/phase-2.md) for the full Phase 2 API reference, query parameters, business rules and export format, [docs/phase-3.md](docs/phase-3.md) for the discovery API, run lifecycle, ingestion rules and tests, [docs/phase-4.md](docs/phase-4.md) for the website enrichment API, crawler security, extraction/identity rules, discovery integration and tests, [docs/phase-5.md](docs/phase-5.md) for geocoding policy/accuracy, district/PostGIS rules, map APIs/UI, migration, configuration and tests, and [docs/phase-6.md](docs/phase-6.md) for import formats, mapping/validation rules, duplicate/merge safety, API, migration, configuration and tests.
+See [docs/phase-2.md](docs/phase-2.md) for the full Phase 2 API reference, query parameters, business rules and export format, [docs/phase-3.md](docs/phase-3.md) for the discovery API, run lifecycle, ingestion rules and tests, [docs/phase-4.md](docs/phase-4.md) for the website enrichment API, crawler security, extraction/identity rules, discovery integration and tests, [docs/phase-5.md](docs/phase-5.md) for geocoding policy/accuracy, district/PostGIS rules, map APIs/UI, migration, configuration and tests, [docs/phase-6.md](docs/phase-6.md) for import formats, mapping/validation rules, duplicate/merge safety, API, migration, configuration and tests, and [docs/phase-7.md](docs/phase-7.md) for dashboard API shapes/aggregation rules, dashboard UI/charts, error/request-ID/logging/health behavior, performance indexes, deployment checklist and tests.
 
 ---
 
@@ -383,10 +387,26 @@ See [docs/phase-4.md](docs/phase-4.md) for the full API, crawler security rules,
 
 ---
 
+## Dashboard analytics and reliability (implemented)
+
+Phase 7 adds live workspace analytics and production-readiness polish:
+
+- **Dashboard UI (`/`):** 12 KPI cards with directory/map/duplicates filter links, Recharts charts for active companies by category (all four categories in stable order incl. zeroes) and by district (districts with companies plus unassigned), contact-information completeness chart and exact counts (email, phone, website, address, coordinates, any contact, email+phone), 30-day discovery history totals/timeline/recent runs, five recently updated companies, source catalog summary and quality-tier explanation. Empty workspaces show onboarding actions for discovery, CSV/JSON/XLSX import and manual entry.
+- **Dashboard API:** `GET /api/dashboard/summary` and `GET /api/dashboard/discovery-history` compute all analytics from actual database rows (no hardcoded/demo numbers). Summary counters cover active (non-merged) companies and treat contacts as available when not `invalid`; discovery history supports `days=1..365` (default 30) and `limit=1..50` (default 10), returns a UTC daily timeline, window totals and newest runs. Exact shapes and aggregation rules are in [docs/phase-7.md](docs/phase-7.md).
+- **Frontend resilience/performance:** every route is lazy-loaded via `React.lazy` inside `<Suspense>`; a path-keyed `ErrorBoundary` around the routed page shows a safe retry/reload fallback while keeping navigation usable. Dashboard summary and history errors are isolated and independently retryable; Refresh invalidates dashboard queries.
+- **Reliability:** all API errors use the standard JSON error shape (including 404, 405 with `Allow`, 422 details and safe 500), every response carries `X-Request-ID`, request/error logs are structured JSON with request IDs and durations, the configurable `MAX_REQUEST_BYTES` limit returns `413 payload_too_large` for oversized declared bodies, and unexpected exceptions are logged once without leaking details. `GET /api/health` returns `200 ok` only when DB and Redis probes pass and `503 degraded` otherwise; the app disposes its DB engine on shutdown.
+- **Performance:** migration `7c1e4a9b2d30` adds indexes for company recency/quality/discovery dates, contact presence checks and discovery/import history ordering; dashboard headline counters use one conditional aggregate query; the dashboard makes two API requests instead of many count/list calls.
+- **Deployment readiness:** nginx adds `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers; Compose enables `init: true` and explicit `stop_grace_period` for backend, worker and frontend; container health checks and JSON logs work with orchestrators. The app still has no authentication, so place it behind TLS and access control before exposing it beyond localhost.
+
+See [docs/phase-7.md](docs/phase-7.md) for endpoint shapes, aggregation rules, reliability details, migration, configuration, deployment checklist, tests and limitations.
+
+---
+
 ## Known limitations
 
 - CSV/JSON/XLSX import is synchronous and bounded by 5 MB / 5,000 rows / 100 columns by default; there is no import rollback/undo, batch delete, scheduled import, saved mapping template, multi-column concatenation, or multi-sheet XLSX support, and only the first worksheet is read. Rows with any validation field error are rejected as a whole; imports do not geocode addresses or auto-trigger website enrichment, and the error CSV lists only rows with errors, skips, failures or (when enabled) warnings.
-- Dashboard analytics/charts and final reliability polish are not implemented yet (Phase 7).
+- Dashboard analytics are live per request with no caching; there is no custom date-range picker or saved views (the discovery-history UI is fixed to 30 days / 8 recent runs, API supports 1–365 days / 1–50 runs), recent companies are fixed to five, timeline days without runs are omitted, and the optional suggested `/api/data-quality/*` endpoints were not added. Contact/quality counts indicate availability/completeness, not verification. Charts require JavaScript and Recharts.
+- API request-size enforcement relies on `Content-Length` (nginx caps proxied bodies at 25 MB); there is no application-level rate limiting, metrics/tracing, log rotation/shipping, or authentication. `X-Request-ID` from callers is accepted unvalidated. Health checks probe DB and Redis only (not the Celery worker or external sources) and return exception type names only.
 - Single local user, no authentication or authorization; do not expose the stack to untrusted networks as-is.
 - Discovery uses public best-effort sources: Overpass coverage/tags and APR monthly data can be incomplete or temporarily unavailable (for example HTTP 502), and APR has no street address, contacts or coordinates. Discovery-created companies start as `discovered` and need review or website enrichment.
 - Website crawling reads server-rendered HTML only (Playwright is not active), is limited to each company's own site and bounded page/depth limits, and respects robots.txt; sites that block crawlers, time out or return non-HTML simply fail or skip pages with safe warnings.
@@ -433,6 +453,11 @@ See [docs/phase-4.md](docs/phase-4.md) for the full API, crawler security rules,
 | Import commit marks rows as `skip` or `failed` | `skip` means the row matched a `verified`/`invalid` company (protected from automatic updates) or a duplicate earlier row in the same file; `failed` means an unexpected persistence error occurred for that row (the other rows still commit). Download the CSV or open the JSON error report for per-row reasons and original values. |
 | `PATCH` on an import returns `409 conflict` | The batch is already committed; upload the file again to create a new preview. |
 | Import committed but no company fields changed | Check the row warnings: fields in the company's `manual_fields` are preserved, existing stronger locations are kept, and unchanged or empty imported values do not overwrite stored data. |
+| `GET /api/health` returns `503` with `status: "degraded"` | Inspect `database`/`redis` values for `error: <ExceptionType>`: restart unhealthy `db`/`redis` containers (`docker compose ps`, `docker compose logs db redis`) and check `DATABASE_URL`/`REDIS_URL`. The backend container also becomes unhealthy while degraded, even if the API process itself is still responding. |
+| API returns `413 payload_too_large` | The request's declared `Content-Length` exceeds `max(MAX_REQUEST_BYTES, IMPORT_MAX_BYTES)` (default 10 MB, nginx proxy cap 25 MB). Reduce the upload/body or raise both `IMPORT_MAX_BYTES` and `MAX_REQUEST_BYTES` in `.env` and restart `backend`/`worker`. |
+| API returns `405 method_not_allowed` or an unexpected JSON error shape | Check the HTTP method and `Allow` header. All HTTP errors, including router 404/405 and unhandled 500s, now use `{"error": {"code", "message", "details"?}}`; use the response `X-Request-ID` to find the matching JSON log line (unhandled failures log `event=unhandled_exception`; stack traces stay server-side). |
+| Dashboard shows an error while the rest of the app works | Summary failure replaces the dashboard with a retryable error; history failure affects only the Discovery history card. Check `GET /api/dashboard/summary` and `GET /api/dashboard/discovery-history` directly, inspect backend logs by request ID, then click **Try again** or **Refresh**. |
+| A page shows "Something went wrong while rendering this page" | A render error was caught by the route ErrorBoundary; your data on the server was not modified. Check the browser console for the component stack, click **Try again**, reload, and report the path/error if it repeats. |
 | Want a clean database | Run `scripts\dev.cmd reset` (asks for confirmation; deletes `.local-data\postgres` and `.local-data\redis`), then `scripts\dev.cmd up`. |
 | Windows shell quirks | Use `cmd.exe` for `scripts\dev.cmd`; in PowerShell 5.1, native tools writing to stderr can surface as red `NativeCommandError` text even when the exit code is 0. |
 
@@ -445,8 +470,9 @@ See [docs/phase-4.md](docs/phase-4.md) for the full API, crawler security rules,
 - [docs/phase-4.md](docs/phase-4.md) — Phase 4 website crawler security, extraction/identity rules, enrichment job API, discovery integration, configuration, tests and limitations.
 - [docs/phase-5.md](docs/phase-5.md) — Phase 5 geocoding policy/accuracy, district/PostGIS rules, map API/UI, migration, configuration, tests and limitations.
 - [docs/phase-6.md](docs/phase-6.md) — Phase 6 import formats, mapping/validation, duplicate/merge safety, repeat discovery refresh, API, migration, configuration, tests and limitations.
+- [docs/phase-7.md](docs/phase-7.md) — Phase 7 dashboard analytics/API, aggregation rules, error/request-ID/logging/health behavior, performance indexes, UI resilience, deployment checklist, tests and limitations.
 - [docs/discovery-adapters.md](docs/discovery-adapters.md) — discovery source adapter contract, polite HTTP client behavior and guide for adding a new adapter.
-- Roadmap: Phase 7 polish and reliability. See `project-specification.txt` for the full requirements.
+- All phases (1–7) are implemented. See `project-specification.txt` for the full history and requirements; possible future work includes authentication/roles, scheduler, caching/report exports, and additional permitted data sources.
 
 ## License
 

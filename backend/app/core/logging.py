@@ -8,13 +8,20 @@ from typing import Any
 
 _EXTRA_FIELDS = (
     "event",
+    "request_id",
+    "method",
+    "path",
     "run_id",
     "company_id",
     "source",
     "url",
     "status_code",
     "task_id",
+    "job_id",
+    "batch_id",
     "duration_ms",
+    "error_code",
+    "error_type",
 )
 
 

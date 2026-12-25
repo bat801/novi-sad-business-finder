@@ -598,3 +598,107 @@ export interface ImportErrorsResponse {
   item_count: number;
   items: ImportRowIssue[];
 }
+
+// --- Phase 7: dashboard analytics -------------------------------------------
+
+export interface CategoryCount {
+  category: string;
+  label: string;
+  count: number;
+}
+
+export interface DistrictCount {
+  district_id: number | null;
+  name: string;
+  count: number;
+}
+
+export interface ContactCompletenessItem {
+  key: string;
+  label: string;
+  count: number;
+  total: number;
+  percentage: number;
+}
+
+export interface DashboardSummary {
+  generated_at: string;
+  total_companies: number;
+  it_companies: number;
+  logistics_companies: number;
+  companies_with_email: number;
+  companies_with_phone: number;
+  companies_with_website: number;
+  verified_companies: number;
+  needs_review_companies: number;
+  mapped_companies: number;
+  high_quality_companies: number;
+  medium_quality_companies: number;
+  low_quality_companies: number;
+  unassigned_companies: number;
+  pending_duplicates: number;
+  active_discovery_runs: number;
+  import_batches_count: number;
+  sources_count: number;
+  companies_by_category: CategoryCount[];
+  companies_by_district: DistrictCount[];
+  contact_completeness: ContactCompletenessItem[];
+  recent_companies: CompanySummary[];
+}
+
+export interface DiscoveryHistoryTotals {
+  runs: number;
+  completed: number;
+  completed_with_errors: number;
+  failed: number;
+  cancelled: number;
+  active: number;
+  discovered: number;
+  new_companies: number;
+  updated_companies: number;
+  duplicates: number;
+  ignored: number;
+  failed_items: number;
+}
+
+export interface DiscoveryTimelinePoint {
+  date: string;
+  runs: number;
+  completed: number;
+  completed_with_errors: number;
+  failed: number;
+  cancelled: number;
+  active: number;
+  discovered: number;
+  new_companies: number;
+  updated_companies: number;
+  duplicates: number;
+  ignored: number;
+  failed_items: number;
+}
+
+export interface DiscoveryRecentRun {
+  id: number;
+  run_name: string;
+  status: DiscoveryRunStatus;
+  selected_sources: string[];
+  selected_categories: string[];
+  discovered_count: number;
+  new_company_count: number;
+  updated_company_count: number;
+  duplicate_count: number;
+  ignored_count: number;
+  failed_count: number;
+  error_summary: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface DiscoveryHistory {
+  generated_at: string;
+  window_days: number;
+  totals: DiscoveryHistoryTotals;
+  timeline: DiscoveryTimelinePoint[];
+  recent_runs: DiscoveryRecentRun[];
+}
