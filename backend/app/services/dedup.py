@@ -65,6 +65,180 @@ def _name_similarity(a: str, b: str) -> tuple[float, bool]:
     return SequenceMatcher(None, a, b).ratio(), False
 
 
+@dataclass
+class DuplicateProbe:
+    """In-memory duplicate candidate used for within-file import previews."""
+
+    id: int
+    name: str
+    normalized_name: str
+    website: str | None = None
+    website_domain: str | None = None
+    category: str | None = None
+    registration_number: str | None = None
+    address: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    phones: tuple[str, ...] = ()
+    emails: tuple[str, ...] = ()
+    row_number: int | None = None
+
+
+@dataclass
+class _CandidateInput:
+    normalized_name: str
+    domain: str | None
+    registration_number: str | None
+    address: str | None
+    latitude: float | None
+    longitude: float | None
+    phones: set[str]
+    emails: set[str]
+
+
+def _score_candidate(
+    candidate: _CandidateInput,
+    incoming: _CandidateInput,
+) -> tuple[float, bool, str, list[dict]] | None:
+    reasons: list[DuplicateReason] = []
+    score = 0.0
+    auto = False
+    match_type = ""
+
+    reg_match = bool(
+        incoming.registration_number
+        and candidate.registration_number
+        and candidate.registration_number == incoming.registration_number
+    )
+    domain_match = bool(
+        incoming.domain
+        and not is_generic_host(incoming.domain)
+        and candidate.domain
+        and candidate.domain.lower() == incoming.domain
+    )
+
+    shared_phones = incoming.phones & candidate.phones
+    shared_emails = incoming.emails & candidate.emails
+    support_weight = 0.0
+
+    if reg_match:
+        reasons.append(
+            DuplicateReason(
+                "registration_number",
+                1.0,
+                f"Same registration number {incoming.registration_number}",
+            )
+        )
+        auto = True
+        score = 1.0
+        match_type = "registration_number"
+    if domain_match:
+        reasons.append(DuplicateReason("website_domain", 0.98, f"Same website domain {incoming.domain}"))
+        if not auto:
+            auto = True
+            score = 0.98
+            match_type = "website_domain"
+
+    if not (reg_match or domain_match):
+        ratio, exact = _name_similarity(incoming.normalized_name, candidate.normalized_name)
+        name_label = "exact" if exact else f"{ratio:.2f}"
+
+        if shared_phones:
+            weight = 0.35
+            support_weight += weight
+            reasons.append(DuplicateReason("phone", weight, f"Shared phone {sorted(shared_phones)[0]}"))
+        if shared_emails:
+            weight = 0.35
+            support_weight += weight
+            reasons.append(DuplicateReason("email", weight, f"Shared email {sorted(shared_emails)[0]}"))
+        if incoming.address and candidate.address and addresses_similar(incoming.address, candidate.address):
+            weight = 0.25
+            support_weight += weight
+            reasons.append(DuplicateReason("address", weight, "Similar address"))
+        if (
+            incoming.latitude is not None
+            and incoming.longitude is not None
+            and candidate.latitude is not None
+            and candidate.longitude is not None
+        ):
+            distance = haversine_m(
+                incoming.latitude, incoming.longitude, candidate.latitude, candidate.longitude
+            )
+            if distance <= 60:
+                weight = 0.35
+            elif distance <= 150:
+                weight = 0.25
+            elif distance <= 300:
+                weight = 0.12
+            else:
+                weight = 0.0
+            if weight:
+                support_weight += weight
+                reasons.append(DuplicateReason("geo_proximity", weight, f"{distance:.0f} m apart"))
+
+        if exact and incoming.normalized_name:
+            reasons.insert(
+                0, DuplicateReason("name_exact", 0.5, f"Exact normalized name '{incoming.normalized_name}'")
+            )
+            if support_weight >= 0.2:
+                auto = True
+                score = min(0.97, 0.85 + 0.1 * support_weight)
+                match_type = "name_and_supporting"
+            else:
+                score = 0.55
+                match_type = "name_exact_only"
+        elif incoming.normalized_name and ratio >= 0.92:
+            reasons.insert(0, DuplicateReason("name_fuzzy", 0.45, f"Name similarity {name_label}"))
+            if support_weight >= 0.45:
+                auto = True
+                score = min(0.93, 0.82 + 0.1 * support_weight)
+                match_type = "fuzzy_name_and_supporting"
+            elif support_weight >= 0.2:
+                score = 0.68 + 0.1 * support_weight
+                match_type = "fuzzy_name_with_support"
+            else:
+                score = 0.5
+                match_type = "fuzzy_name"
+        elif incoming.normalized_name and ratio >= 0.82:
+            reasons.insert(0, DuplicateReason("name_fuzzy", 0.35, f"Name similarity {name_label}"))
+            if support_weight >= 0.2:
+                score = 0.45 + 0.3 * support_weight
+                match_type = "similar_name_and_support"
+            else:
+                score = 0.0
+        elif support_weight >= 0.35:
+            strongest = max(reasons, key=lambda reason: reason.weight) if reasons else None
+            score = min(0.8, 0.3 + 0.4 * support_weight)
+            match_type = f"{strongest.type}_only" if strongest else "supporting_only"
+
+    if score <= 0:
+        return None
+    return round(score, 3), auto, match_type, [reason.as_dict() for reason in reasons]
+
+
+def _incoming_input(
+    *,
+    name: str,
+    website: str | None,
+    registration_number: str | None,
+    address: str | None,
+    latitude: float | None,
+    longitude: float | None,
+    phones: list[str] | tuple[str, ...],
+    emails: list[str] | tuple[str, ...],
+) -> _CandidateInput:
+    return _CandidateInput(
+        normalized_name=normalize_company_name(name),
+        domain=extract_domain(website),
+        registration_number=normalize_registration_number(registration_number),
+        address=address,
+        latitude=latitude,
+        longitude=longitude,
+        phones={p for p in (normalize_phone(value) for value in phones) if p},
+        emails={e for e in (normalize_email(value) for value in emails) if e},
+    )
+
+
 def _dedupe_candidates(
     candidate_map: dict[int, Company],
     *,
@@ -77,127 +251,104 @@ def _dedupe_candidates(
     phones: set[str],
     emails: set[str],
 ) -> list[DuplicateMatch]:
+    incoming = _CandidateInput(
+        normalized_name=normalized_name,
+        domain=domain,
+        registration_number=registration_number,
+        address=address,
+        latitude=latitude,
+        longitude=longitude,
+        phones=phones,
+        emails=emails,
+    )
     matches: list[DuplicateMatch] = []
     for company in candidate_map.values():
-        reasons: list[DuplicateReason] = []
-        score = 0.0
-        auto = False
-        match_type = ""
-
-        reg_match = bool(
-            registration_number
-            and company.registration_number
-            and company.registration_number == registration_number
+        candidate = _CandidateInput(
+            normalized_name=company.normalized_name or "",
+            domain=company.website_domain,
+            registration_number=company.registration_number,
+            address=company.address,
+            latitude=company.latitude,
+            longitude=company.longitude,
+            phones={
+                c.normalized_value
+                for c in company.contacts
+                if c.contact_type == "phone" and c.verification_status != "invalid"
+            },
+            emails={
+                c.normalized_value
+                for c in company.contacts
+                if c.contact_type == "email" and c.verification_status != "invalid"
+            },
         )
-        domain_match = bool(
-            domain
-            and not is_generic_host(domain)
-            and company.website_domain
-            and company.website_domain.lower() == domain
-        )
-
-        candidate_phones = {
-            c.normalized_value
-            for c in company.contacts
-            if c.contact_type == "phone" and c.verification_status != "invalid"
-        }
-        candidate_emails = {
-            c.normalized_value
-            for c in company.contacts
-            if c.contact_type == "email" and c.verification_status != "invalid"
-        }
-        shared_phones = phones & candidate_phones
-        shared_emails = emails & candidate_emails
-        support_weight = 0.0
-
-        if reg_match:
-            reasons.append(DuplicateReason("registration_number", 1.0, f"Same registration number {registration_number}"))
-            auto = True
-            score = 1.0
-            match_type = "registration_number"
-        if domain_match:
-            reasons.append(DuplicateReason("website_domain", 0.98, f"Same website domain {domain}"))
-            if not auto:
-                auto = True
-                score = 0.98
-                match_type = "website_domain"
-
-        if not (reg_match or domain_match):
-            ratio, exact = _name_similarity(normalized_name, company.normalized_name or "")
-            name_label = "exact" if exact else f"{ratio:.2f}"
-
-            if shared_phones:
-                weight = 0.35
-                support_weight += weight
-                reasons.append(DuplicateReason("phone", weight, f"Shared phone {sorted(shared_phones)[0]}"))
-            if shared_emails:
-                weight = 0.35
-                support_weight += weight
-                reasons.append(DuplicateReason("email", weight, f"Shared email {sorted(shared_emails)[0]}"))
-            if address and company.address and addresses_similar(address, company.address):
-                weight = 0.25
-                support_weight += weight
-                reasons.append(DuplicateReason("address", weight, "Similar address"))
-            if latitude is not None and longitude is not None and company.latitude is not None and company.longitude is not None:
-                distance = haversine_m(latitude, longitude, company.latitude, company.longitude)
-                if distance <= 60:
-                    weight = 0.35
-                elif distance <= 150:
-                    weight = 0.25
-                elif distance <= 300:
-                    weight = 0.12
-                else:
-                    weight = 0.0
-                if weight:
-                    support_weight += weight
-                    reasons.append(DuplicateReason("geo_proximity", weight, f"{distance:.0f} m apart"))
-
-            if exact and normalized_name:
-                reasons.insert(0, DuplicateReason("name_exact", 0.5, f"Exact normalized name '{normalized_name}'"))
-                if support_weight >= 0.2:
-                    auto = True
-                    score = min(0.97, 0.85 + 0.1 * support_weight)
-                    match_type = "name_and_supporting"
-                else:
-                    score = 0.55
-                    match_type = "name_exact_only"
-            elif normalized_name and ratio >= 0.92:
-                reasons.insert(0, DuplicateReason("name_fuzzy", 0.45, f"Name similarity {name_label}"))
-                if support_weight >= 0.45:
-                    auto = True
-                    score = min(0.93, 0.82 + 0.1 * support_weight)
-                    match_type = "fuzzy_name_and_supporting"
-                elif support_weight >= 0.2:
-                    score = 0.68 + 0.1 * support_weight
-                    match_type = "fuzzy_name_with_support"
-                else:
-                    score = 0.5
-                    match_type = "fuzzy_name"
-            elif normalized_name and ratio >= 0.82:
-                reasons.insert(0, DuplicateReason("name_fuzzy", 0.35, f"Name similarity {name_label}"))
-                if support_weight >= 0.2:
-                    score = 0.45 + 0.3 * support_weight
-                    match_type = "similar_name_and_support"
-                else:
-                    score = 0.0
-            elif support_weight >= 0.35:
-                strongest = max(reasons, key=lambda reason: reason.weight) if reasons else None
-                score = min(0.8, 0.3 + 0.4 * support_weight)
-                match_type = f"{strongest.type}_only" if strongest else "supporting_only"
-
-        if score <= 0:
+        scored = _score_candidate(candidate, incoming)
+        if scored is None:
             continue
+        score, auto, match_type, reasons = scored
         matches.append(
             DuplicateMatch(
                 company=company,
-                score=round(score, 3),
+                score=score,
                 auto_merge=auto,
                 match_type=match_type,
-                reasons=[reason.as_dict() for reason in reasons],
+                reasons=reasons,
             )
         )
     matches.sort(key=lambda match: (not match.auto_merge, -match.score, match.company.id))
     return matches
+
+
+def find_duplicate_matches_against_probes(
+    probes: list[DuplicateProbe],
+    *,
+    name: str,
+    website: str | None = None,
+    registration_number: str | None = None,
+    address: str | None = None,
+    latitude: float | None = None,
+    longitude: float | None = None,
+    phones: list[str] | tuple[str, ...] = (),
+    emails: list[str] | tuple[str, ...] = (),
+    limit: int = 5,
+) -> list[DuplicateMatch]:
+    """In-memory duplicate matching for records not yet committed (import preview)."""
+    incoming = _incoming_input(
+        name=name,
+        website=website,
+        registration_number=registration_number,
+        address=address,
+        latitude=latitude,
+        longitude=longitude,
+        phones=phones,
+        emails=emails,
+    )
+    matches: list[DuplicateMatch] = []
+    for probe in probes:
+        candidate = _CandidateInput(
+            normalized_name=probe.normalized_name,
+            domain=probe.website_domain or extract_domain(probe.website),
+            registration_number=probe.registration_number,
+            address=probe.address,
+            latitude=probe.latitude,
+            longitude=probe.longitude,
+            phones=set(probe.phones),
+            emails=set(probe.emails),
+        )
+        scored = _score_candidate(candidate, incoming)
+        if scored is None:
+            continue
+        score, auto, match_type, reasons = scored
+        matches.append(
+            DuplicateMatch(
+                company=probe,  # type: ignore[arg-type] - duck-typed candidate
+                score=score,
+                auto_merge=auto,
+                match_type=match_type,
+                reasons=reasons,
+            )
+        )
+    matches.sort(key=lambda match: (not match.auto_merge, -match.score, match.company.id))
+    return matches[:limit]
 
 
 def find_duplicate_matches(

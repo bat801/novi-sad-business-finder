@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+import pytest
 import respx
 from sqlalchemy import select
 
@@ -255,6 +256,71 @@ def test_fixture_run_creates_companies_contacts_history_and_is_idempotent(client
         item["company_id"] for item in first["companies"]
     }
     assert len(_company_ids()) == 3
+
+
+def test_repeat_discovery_refreshes_changed_source_record(client, monkeypatch, tmp_path):
+    from pathlib import Path
+    import json
+
+    from app.core.config import get_settings
+
+    fixture_path = (
+        Path(__file__).resolve().parent.parent / "fixtures" / "discovery_fixture.json"
+    )
+    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
+    changed_path = tmp_path / "changed_fixture.json"
+    changed_path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(
+        get_settings(), "fixture_source_file", str(changed_path)
+    )
+
+    first = _create_run(client, name="Fixture discovery before change")
+    assert first["new_company_count"] == 3
+    original_ids = {item["company_id"] for item in first["companies"]}
+
+    updated_record = payload["records"][0]
+    updated_record["description"] = "Updated synthetic description from repeat discovery."
+    updated_record["address"] = "Updated Fixture Street 10, Novi Sad"
+    updated_record["website"] = "https://fixture-softver-updated.example"
+    updated_record["latitude"] = 45.256
+    updated_record["longitude"] = 19.846
+    updated_record["emails"] = [
+        "office@fixture-softver.example",
+        "new-contact@fixture-softver.example",
+    ]
+    changed_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    second = _create_run(client, name="Fixture discovery after change")
+    assert second["status"] == "completed"
+    assert second["discovered_count"] == 3
+    assert second["new_company_count"] == 0
+    assert second["updated_company_count"] == 3
+    assert {item["company_id"] for item in second["companies"]} == original_ids
+    assert len(_company_ids()) == 3
+
+    target_item = next(
+        item
+        for item in second["companies"]
+        if item["name"] == "Fixture Softver Studio DOO (synthetic)"
+    )
+    company = client.get(f"/api/companies/{target_item['company_id']}").json()
+    assert company["description"] == updated_record["description"]
+    assert company["address"] == "Updated Fixture Street 10, Novi Sad"
+    assert company["website"] == "https://fixture-softver-updated.example"
+    assert company["latitude"] == pytest.approx(45.256)
+    assert company["longitude"] == pytest.approx(19.846)
+    assert company["location_source"] == "discovery:fixture"
+    emails = {
+        contact["normalized_value"]
+        for contact in company["contacts"]
+        if contact["contact_type"] == "email"
+    }
+    assert {
+        "office@fixture-softver.example",
+        "new-contact@fixture-softver.example",
+    } <= emails
+    history_fields = {entry["field_name"] for entry in company["verification_history"]}
+    assert {"description", "address", "website", "location"} <= history_fields
 
 
 # --- Multiple sources, OSM and APR ------------------------------------------

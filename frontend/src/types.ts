@@ -453,3 +453,148 @@ export interface WebsiteEnrichmentJob {
   created_at: string;
   updated_at: string;
 }
+
+// --- Phase 6: imports -------------------------------------------------------
+
+export type ImportMode = "create_or_merge" | "create_only";
+
+export type ImportBatchStatus = "previewed" | "committed";
+
+export type ImportRowAction = "create" | "update" | "skip" | "invalid" | "failed";
+
+export interface ImportBatchSummary {
+  id: number;
+  filename: string;
+  format: string;
+  file_size: number;
+  file_sha256: string;
+  mode: ImportMode | string;
+  status: ImportBatchStatus | string;
+  row_count: number;
+  create_count: number;
+  update_count: number;
+  skip_count: number;
+  invalid_count: number;
+  failed_count: number;
+  duplicate_count: number;
+  warning_count: number;
+  error_message: string | null;
+  committed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ImportBatchDetail extends ImportBatchSummary {
+  columns: string[];
+  mapping: Record<string, string | null>;
+  preview: ImportPreview;
+  result: ImportResult | null;
+}
+
+export interface ImportBatchUpdatePayload {
+  mapping?: Record<string, string | null>;
+  mode?: ImportMode;
+}
+
+export interface ImportFieldError {
+  field: string;
+  message: string;
+}
+
+export interface ImportDuplicateMatch {
+  company_id: number | null;
+  row_number: number | null;
+  name: string;
+  score: number;
+  auto_merge: boolean;
+  match_type: string;
+  reasons: DuplicateReason[];
+  source: string;
+}
+
+export interface ImportRowChange {
+  field: string;
+  old?: unknown;
+  new?: unknown;
+}
+
+export interface ImportContactToAdd {
+  contact_type: string;
+  value: string;
+  normalized_value: string;
+}
+
+export interface ImportRow {
+  row_number: number;
+  action: ImportRowAction | string;
+  name: string | null;
+  reason: string | null;
+  matched_company_id: number | null;
+  matched_company_name: string | null;
+  match_type: string | null;
+  duplicate_row_number: number | null;
+  duplicate_matches: ImportDuplicateMatch[];
+  errors: ImportFieldError[];
+  warnings: string[];
+  missing_fields: string[];
+  changes: ImportRowChange[];
+  contacts_to_add: ImportContactToAdd[];
+  source_record_id: string | null;
+  category: string | null;
+  company_id?: number | null;
+}
+
+export interface ImportSummary {
+  total_rows: number;
+  create_count: number;
+  update_count: number;
+  skip_count: number;
+  invalid_count: number;
+  failed_count: number;
+  duplicate_count: number;
+  warning_count: number;
+  missing_fields: Record<string, number>;
+  rows_with_missing_fields: number;
+}
+
+export interface ImportPreview {
+  mode: string;
+  summary: ImportSummary;
+  missing_fields: Record<string, number>;
+  rows: ImportRow[];
+  required_fields_unmapped: string[];
+  unmapped_columns: string[];
+  mapping_warnings: string[];
+}
+
+export interface ImportResult {
+  committed_at: string;
+  mode: string;
+  summary: ImportSummary;
+  missing_fields: Record<string, number>;
+  rows: ImportRow[];
+  created_company_ids: number[];
+  updated_company_ids: number[];
+}
+
+export interface ImportRowIssue {
+  row_number: number;
+  action: string;
+  name: string | null;
+  reason: string | null;
+  matched_company_id: number | null;
+  errors: ImportFieldError[];
+  warnings: string[];
+  missing_fields: string[];
+  raw: Record<string, unknown>;
+}
+
+export interface ImportErrorsResponse {
+  batch_id: number;
+  filename: string;
+  status: string;
+  include_warnings: boolean;
+  total_rows: number;
+  item_count: number;
+  items: ImportRowIssue[];
+}

@@ -14,3 +14,9 @@ export function invalidateCompanyQueries(queryClient: QueryClient, companyId?: n
     void queryClient.invalidateQueries({ queryKey: ["company"] });
   }
 }
+
+/** Invalidate import history and row-report caches (batch details are updated via setQueryData). */
+export function invalidateImportQueries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ["imports"] });
+  void queryClient.invalidateQueries({ queryKey: ["import-errors"] });
+}

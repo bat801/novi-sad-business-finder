@@ -37,6 +37,7 @@ from app.services.dedup import (
 )
 from app.services.geo import (
     assign_district_by_coordinates,
+    clear_company_location,
     set_company_location,
     validate_coordinates,
 )
@@ -310,18 +311,28 @@ def _apply_enrichment(
     *,
     adapter_id: str,
     source: Source,
+    refresh: bool = False,
 ) -> None:
-    """Fill missing non-manual fields and contacts; never overwrite manual/stronger data."""
+    """Fill missing non-manual fields and contacts.
+
+    Cross-source auto-merges are conservative (fill missing / upgrade only).
+    A same-source re-discovery (``refresh=True``) also refreshes changed
+    non-manual scalar fields and coordinates, with history entries.
+    Never overwrite manual data.
+    """
     history_source = f"discovery:{adapter_id}"
     manual = set(company.manual_fields or [])
     now = utcnow()
+    address_changed = False
 
-    def fill_missing(field_name: str, current: Any, incoming: Any) -> None:
+    def fill_field(field_name: str, current: Any, incoming: Any, *, multiline: bool = False) -> None:
         if incoming is None or incoming == "":
             return
-        if current is not None and current != "":
-            return
         if field_name in manual:
+            return
+        if current is not None and current != "" and not refresh:
+            return
+        if current == incoming:
             return
         setattr(company, field_name, incoming)
         record_history(
@@ -331,13 +342,19 @@ def _apply_enrichment(
             current,
             incoming,
             source=history_source,
-            note=f"Filled from {source.name} discovery",
+            note=(
+                f"Updated from {source.name} discovery"
+                if refresh and current not in (None, "")
+                else f"Filled from {source.name} discovery"
+            ),
         )
 
-    fill_missing("description", company.description, prepared.description)
-    fill_missing("registration_number", company.registration_number, prepared.registration_number)
-    fill_missing("tax_number", company.tax_number, prepared.tax_number)
-    fill_missing("address", company.address, prepared.address)
+    fill_field("description", company.description, prepared.description, multiline=True)
+    fill_field("registration_number", company.registration_number, prepared.registration_number)
+    fill_field("tax_number", company.tax_number, prepared.tax_number)
+    old_address = company.address
+    fill_field("address", company.address, prepared.address)
+    address_changed = company.address != old_address
     if not company.website and prepared.website and "website" not in manual:
         old_website = company.website
         company.website = prepared.website
@@ -351,30 +368,54 @@ def _apply_enrichment(
             source=history_source,
             note=f"Filled from {source.name} discovery",
         )
-
-    # Category: only upgrade other/uncertain to a target category, never override manual.
-    incoming_category = prepared.classification.category
-    if (
-        "category" not in manual
-        and company.category not in TARGET_CATEGORIES
-        and incoming_category in TARGET_CATEGORIES
+    elif (
+        refresh
+        and prepared.website
+        and "website" not in manual
+        and company.website != prepared.website
     ):
-        old_category = company.category
-        company.category = incoming_category
-        company.classification_confidence = prepared.classification.confidence
-        company.classification_source = prepared.classification.source
-        company.classification_signals = prepared.classification.signals
+        old_website = company.website
+        company.website = prepared.website
+        company.website_domain = prepared.website_domain
         record_history(
             session,
             company,
-            "category",
-            old_category,
-            incoming_category,
+            "website",
+            old_website,
+            prepared.website,
             source=history_source,
-            note=f"Updated from {source.name} discovery classification",
+            note=f"Updated from {source.name} discovery",
         )
 
-    # Location: fill when missing, or improve when incoming accuracy is stronger.
+    # Category: fill or upgrade uncertain categories, never override manual.
+    incoming_category = prepared.classification.category
+    if "category" not in manual:
+        should_update_category = (
+            company.category not in TARGET_CATEGORIES
+            and incoming_category in TARGET_CATEGORIES
+        )
+        if refresh and company.category != incoming_category:
+            should_update_category = (
+                incoming_category in TARGET_CATEGORIES
+                or company.category not in TARGET_CATEGORIES
+            )
+        if should_update_category and company.category != incoming_category:
+            old_category = company.category
+            company.category = incoming_category
+            company.classification_confidence = prepared.classification.confidence
+            company.classification_source = prepared.classification.source
+            company.classification_signals = prepared.classification.signals
+            record_history(
+                session,
+                company,
+                "category",
+                old_category,
+                incoming_category,
+                source=history_source,
+                note=f"Updated from {source.name} discovery classification",
+            )
+
+    # Location: fill when missing, improve when stronger, or refresh same-source.
     location_manual = bool(
         {"location", "latitude", "longitude", "location_accuracy", "location_source"} & manual
     ) or company.location_source == "manual"
@@ -390,7 +431,22 @@ def _apply_enrichment(
             if has_location
             else -1
         )
+        same_coords = (
+            has_location
+            and round(company.latitude or 0.0, 7) == round(prepared.latitude, 7)
+            and round(company.longitude or 0.0, 7) == round(prepared.longitude, 7)
+        )
+        same_accuracy = (
+            has_location
+            and (company.location_accuracy or LocationAccuracy.UNKNOWN.value)
+            == prepared.location_accuracy
+        )
+        should_update_location = False
         if not has_location or incoming_rank > current_rank:
+            should_update_location = True
+        elif refresh and (not same_coords or not same_accuracy):
+            should_update_location = True
+        if should_update_location:
             old_value = (
                 f"{company.latitude},{company.longitude} ({company.location_accuracy})"
                 if has_location
@@ -405,6 +461,12 @@ def _apply_enrichment(
                 source=location_source,
             )
             assign_district_by_coordinates(session, company)
+            if not has_location:
+                location_note = f"Location filled from {source.name} discovery"
+            elif refresh:
+                location_note = f"Location updated from {source.name} discovery"
+            else:
+                location_note = f"Location accuracy improved from {source.name} discovery"
             record_history(
                 session,
                 company,
@@ -412,11 +474,29 @@ def _apply_enrichment(
                 old_value,
                 f"{company.latitude},{company.longitude} ({prepared.location_accuracy})",
                 source=history_source,
-                note=(
-                    f"Location filled from {source.name} discovery"
-                    if not has_location
-                    else f"Location accuracy improved from {source.name} discovery"
-                ),
+                note=location_note,
+            )
+    elif refresh and address_changed and not location_manual:
+        # A same-source refresh changed the address and supplied no coordinates;
+        # coordinates previously obtained from the geocoder are now stale.
+        company.normalized_address = None
+        company.geocoding_provider = None
+        company.geocoded_at = None
+        if (
+            (company.location_source or "").startswith("geocoder:")
+            and company.latitude is not None
+            and company.longitude is not None
+        ):
+            old_location = f"{company.latitude},{company.longitude}"
+            clear_company_location(company)
+            record_history(
+                session,
+                company,
+                "location",
+                old_location,
+                None,
+                source=history_source,
+                note=f"Cleared stale geocoded location after address update from {source.name}",
             )
 
     # Contacts: add only missing normalized values, keeping original provenance.
@@ -479,7 +559,14 @@ def ingest_record(
         company = _load_company(session, linked_company.id)
         if company is not None:
             _touch_source_link(session, company, source, prepared, existing_link)
-            _apply_enrichment(session, company, prepared, adapter_id=adapter_id, source=source)
+            _apply_enrichment(
+                session,
+                company,
+                prepared,
+                adapter_id=adapter_id,
+                source=source,
+                refresh=True,
+            )
             session.commit()
             return IngestOutcome(
                 company_id=company.id,

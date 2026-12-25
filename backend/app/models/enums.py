@@ -152,6 +152,19 @@ class ImportMode(str, Enum):
     CREATE_ONLY = "create_only"
 
 
+class ImportBatchStatus(str, Enum):
+    PREVIEWED = "previewed"
+    COMMITTED = "committed"
+
+
+class ImportRowAction(str, Enum):
+    CREATE = "create"
+    UPDATE = "update"
+    SKIP = "skip"
+    INVALID = "invalid"
+    FAILED = "failed"
+
+
 CATEGORY_LABELS: dict[str, str] = {
     CompanyCategory.IT.value: "IT",
     CompanyCategory.LOGISTICS.value: "Transportation & Logistics",

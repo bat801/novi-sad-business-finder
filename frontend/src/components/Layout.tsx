@@ -22,12 +22,6 @@ interface NavItem {
   badge?: number;
 }
 
-interface PlannedItem {
-  label: string;
-  phase: string;
-  icon: ComponentType<{ className?: string }>;
-}
-
 function Brand() {
   return (
     <div className="flex items-center gap-3">
@@ -80,9 +74,8 @@ export function Layout() {
     { to: "/discovery", label: "Discovery center", icon: MapPin },
     { to: "/duplicates", label: "Duplicates", icon: Copy, badge: pendingCount },
     { to: "/sources", label: "Sources", icon: Database },
+    { to: "/import", label: "Import data", icon: Upload },
   ];
-
-  const plannedNav: PlannedItem[] = [{ label: "Import data", phase: "Phase 6", icon: Upload }];
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -114,23 +107,6 @@ export function Layout() {
                 </span>
               )}
             </NavLink>
-          ))}
-
-          <div className="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-            Planned modules
-          </div>
-          {plannedNav.map((item) => (
-            <div
-              key={item.label}
-              className="flex cursor-default items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground/70"
-              title={`${item.label} is planned for ${item.phase}`}
-            >
-              <item.icon className="h-4 w-4 shrink-0" />
-              <span className="flex-1">{item.label}</span>
-              <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium">
-                {item.phase}
-              </span>
-            </div>
           ))}
         </nav>
         <div className="space-y-2 border-t border-border px-5 py-4">

@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     # Limits
     max_page_size: int = 200
     export_max_rows: int = 50000
+    import_max_bytes: int = 5_000_000
+    import_max_rows: int = 5000
+    import_max_columns: int = 100
 
     @property
     def cors_origin_list(self) -> list[str]:

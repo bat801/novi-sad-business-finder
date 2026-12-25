@@ -434,17 +434,20 @@ def create_company(
     if payload.category is not None:
         category = str(payload.category)
         confidence: float | None = 1.0
-        classification_source = "manual"
+        classification_source = "manual" if mark_manual_fields else "provided"
         signals = [
             {
-                "kind": "manual",
-                "source": "user",
+                "kind": "manual" if mark_manual_fields else "provided",
+                "source": "user" if mark_manual_fields else default_source_name,
                 "category": category,
-                "value": "category selected manually",
+                "value": "category selected manually"
+                if mark_manual_fields
+                else "category provided with the source record",
                 "weight": 1.0,
             }
         ]
-        manual_fields.append("category")
+        if mark_manual_fields:
+            manual_fields.append("category")
     else:
         result = classification or classify(name=name, description=description)
         category = result.category

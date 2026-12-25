@@ -121,6 +121,32 @@ export const ENRICHMENT_OUTCOME_LABELS: Record<string, string> = {
   existing: "Existing",
 };
 
+export const IMPORT_MODE_LABELS: Record<string, string> = {
+  create_or_merge: "Merge with existing records",
+  create_only: "Create new records only",
+};
+
+export const IMPORT_BATCH_STATUS_LABELS: Record<string, string> = {
+  previewed: "Previewed",
+  committed: "Committed",
+};
+
+export const IMPORT_ACTION_LABELS: Record<string, string> = {
+  create: "Create",
+  update: "Update",
+  skip: "Skip",
+  invalid: "Invalid",
+  failed: "Failed",
+};
+
+export const IMPORT_MISSING_FIELD_LABELS: Record<string, string> = {
+  website: "Website",
+  email: "Email",
+  phone: "Phone",
+  address: "Address",
+  coordinates: "Coordinates",
+};
+
 export const VERIFICATION_STATUSES: VerificationStatus[] = [
   "unverified",
   "discovered",
@@ -403,4 +429,29 @@ export function formatHistoryValue(field: string, value: string | null | undefin
 
 export function formatPercentScore(score: number): string {
   return `${Math.round(score * 100)}%`;
+}
+
+export function importModeLabel(value: string | null | undefined): string {
+  if (!value) {
+    return "Merge with existing records";
+  }
+  return IMPORT_MODE_LABELS[value] ?? value;
+}
+
+export function importStatusLabel(value: string | null | undefined): string {
+  if (!value) {
+    return "Unknown";
+  }
+  return IMPORT_BATCH_STATUS_LABELS[value] ?? value;
+}
+
+export function importActionLabel(value: string | null | undefined): string {
+  if (!value) {
+    return "Unknown";
+  }
+  return IMPORT_ACTION_LABELS[value] ?? value;
+}
+
+export function importMissingFieldLabel(field: string): string {
+  return IMPORT_MISSING_FIELD_LABELS[field] ?? humanizeFieldName(field);
 }

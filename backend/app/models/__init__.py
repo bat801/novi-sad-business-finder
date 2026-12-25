@@ -4,6 +4,7 @@ from app.models.base import Base
 from app.models.company import Company, CompanySource, Contact, District, Source
 from app.models.discovery import DiscoveryRun, DiscoveryRunCompany, DiscoveryRunStep
 from app.models.enrichment import WebsiteEnrichmentJob
+from app.models.importing import ImportBatch
 from app.models.quality import DuplicateCandidate, GeocodingCache, VerificationHistory
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "DiscoveryRunStep",
     "DiscoveryRunCompany",
     "WebsiteEnrichmentJob",
+    "ImportBatch",
     "DuplicateCandidate",
     "GeocodingCache",
     "VerificationHistory",

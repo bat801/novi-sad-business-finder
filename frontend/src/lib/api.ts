@@ -78,6 +78,49 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
   return (await response.json()) as T;
 }
 
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  signal?: AbortSignal,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiError(
+      0,
+      "network_error",
+      "Unable to reach the API. Check that the backend is running.",
+    );
+  }
+
+  if (!response.ok) {
+    let payload: ApiErrorPayload | null = null;
+    try {
+      payload = (await response.json()) as ApiErrorPayload;
+    } catch {
+      payload = null;
+    }
+    const apiError = payload?.error;
+    throw new ApiError(
+      response.status,
+      apiError?.code ?? "http_error",
+      apiError?.message ?? `Upload failed with status ${response.status}`,
+      apiError?.details,
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return error.message;
