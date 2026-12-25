@@ -229,6 +229,7 @@ New Phase 7 backend tests (all passing):
 
 - `backend/tests/test_dashboard_api.py` — empty-workspace summary/history, query validation (`days`/`limit`/type), active-record filtering, merged-company exclusion, invalid-contact exclusion, category/district/completeness/recent breakdowns, pending duplicates, active discovery runs, import batches, timeline daily grouping/status counters/totals/window cut-off, recent-run ordering/limit, and wider windows.
 - `backend/tests/test_reliability.py` — 405 standardized error with `Allow`, request ID generation/echoing across success/404/422, safe 500 with single `unhandled_exception` log, `413 payload_too_large` with custom limit, health `503 degraded` on DB and Redis probe failures, and `JsonFormatter` structured request fields.
+- `backend/tests/test_e2e_workflow.py` — API-level end-to-end main workflow using the synthetic fixture discovery source only (no live network): empty workspace, fixture discovery run, directory listing, search/filter/source queries, company details with contacts/source/verification attribution, dashboard summary/history, and filtered/selected CSV export.
 
 New Phase 7 frontend tests:
 
@@ -237,7 +238,7 @@ New Phase 7 frontend tests:
 
 Status at completion:
 
-- Backend: **228 tests passed, 2 third-party deprecation warnings** (`docker compose run --rm -e SKIP_MIGRATIONS=1 backend pytest tests/ -q --tb=short --show-capture=no`).
+- Backend: **229 tests passed, 2 third-party deprecation warnings** (`docker compose run --rm -e SKIP_MIGRATIONS=1 backend pytest tests/ -q --tb=short --show-capture=no`).
 - Frontend: **84 tests in 14 files passed** (`npx.cmd vitest run --maxWorkers=1 --reporter=dot --silent`), plus `npx.cmd tsc --noEmit` and `npx.cmd vite build`.
 - Docker smoke: frontend image rebuilt/recreated; through nginx, `/api/health` returns `200` with `X-Request-ID` and security headers, `POST /api/health` returns `405` standardized JSON with `Allow`, and the dashboard endpoints return live empty-database analytics.
 - Tests never contact live external websites/sources; dashboard tests use the local test database and synthetic records, and reliability tests patch probes/failures.
@@ -258,4 +259,5 @@ Status at completion:
 - No rate limiting in the application; place a reverse proxy/ingress in front for public deployments.
 - Suggested optional `/api/data-quality/*` endpoints were not implemented; quality/completeness is exposed through dashboard analytics and directory filters.
 - Browser console error details from `ErrorBoundary` remain client-side; no server error-reporting integration.
+- Automated end-to-end coverage is API-level only (synthetic fixture source); there is no browser automation suite (Playwright), and frontend behavior is covered by Vitest/Testing Library tests plus the Docker smoke check.
 - Existing Phase 1–6 limitations remain (heuristic classification/deduplication, public best-effort sources, server-rendered crawling only, on-demand geocoding, static frontend image).
